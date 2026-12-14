@@ -165,7 +165,7 @@ Variation 1 previews with `preview.png`. Variations 2 and 3 have only their smal
 
 - [x] 1. Crop the nine photos into `public/studio-samples/` with `sharp` from a scratchpad script. (check: nine files at the sizes above)
 - [x] 2. Data layer: `lib/data/studio-types.ts`, `lib/data/sample/studio.ts` (with `SAMPLE_DELAY_MS` and `SAMPLE_FAIL`), `lib/data/studio.ts`, the `lib/auth.ts` stub, and `.env.example`. (check: typecheck passes; nothing outside `lib/data/` imports `lib/data/sample`)
-- [ ] 3. UI additions: `Skeleton`, `Sheet`, `IconButton` appearance and size, `Input` leading slot; add them to the design system page's States card. (check: lint and typecheck; `/design-system` still renders)
+- [x] 3. UI additions: `Skeleton`, `Sheet`, `IconButton` appearance and size, `Input` leading slot; add them to the design system page's States card. (check: lint and typecheck; `/design-system` still renders)
 - [ ] 4. Shell: `app/studio/layout.tsx` with header usage, chat list, drawer, skeletons, empty list, `error.tsx`; `/` redirects to `/studio`. (check: `/studio` renders the list; `SAMPLE_DELAY_MS=3000` shows skeletons; `SAMPLE_FAIL=1` shows the error)
 - [ ] 5. Chat page: messages, the four tile states, composer and toolbar, `not-found.tsx`. (check: each sample chat shows its state; `/studio/chat-private` and `/studio/nope` are 404s)
 - [ ] 6. Preview: shared selection, resize choice, download. (check: picking var-2 in either strip moves the glow in both and changes the preview; Download saves the file)

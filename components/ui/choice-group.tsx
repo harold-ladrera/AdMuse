@@ -2,7 +2,13 @@
 
 import { cx, pressable } from "./cx";
 
-type Option = { value: string; label: string };
+type Option = {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  /** Small text after the label, such as a cost. */
+  note?: string;
+};
 
 type ChoiceGroupProps = {
   /** Used for the radio name and the group's accessible label. */
@@ -49,9 +55,11 @@ export function ChoiceGroup({
             value={option.value}
             checked={value === option.value}
             onChange={() => onChange(option.value)}
+            disabled={option.disabled}
             className="sr-only"
           />
           {option.label}
+          {option.note && <span className="ml-2 text-caption text-ink-muted">{option.note}</span>}
         </label>
       ))}
     </fieldset>
