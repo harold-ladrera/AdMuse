@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:auth": "node scripts/check-auth.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.0",
