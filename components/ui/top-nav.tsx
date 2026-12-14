@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Bell, Box, ChevronDown, Tag } from "lucide-react";
-import { Avatar } from "./avatar";
+import { Bell, Box, Tag } from "lucide-react";
+import type { ReactNode } from "react";
 import { CreditsPill } from "./credits-pill";
 import { cx, focusRing } from "./cx";
 import { IconButton } from "./icon-button";
@@ -10,17 +10,21 @@ import { NavTab } from "./nav-tab";
 
 type TopNavProps = {
   active?: "studio" | "pricing";
-  /** Generations left. null while loading shows a placeholder. */
-  credits: number | null;
-  user: { name: string; avatarSrc?: string };
+  /**
+   * Generations left. null while loading shows a placeholder. Leave it out
+   * when signed out, and no pill shows.
+   */
+  credits?: number | null;
+  /** The account control, such as the avatar menu. Leave it out when signed out. */
+  account?: ReactNode;
   className?: string;
 };
 
 /**
  * The app header. On phones the section tabs move to a second row.
- * Data (credits, user) comes from the caller.
+ * Data (credits, account) comes from the caller.
  */
-export function TopNav({ active, credits, user, className }: TopNavProps) {
+export function TopNav({ active, credits, account, className }: TopNavProps) {
   return (
     <header
       className={cx(
@@ -49,23 +53,13 @@ export function TopNav({ active, credits, user, className }: TopNavProps) {
         </NavTab>
       </nav>
 
-      <div className="flex items-center justify-self-end gap-3 lg:gap-8">
-        {credits === null ? (
-          <Skeleton radius="full" className="h-10 w-28 lg:w-36" />
-        ) : (
-          <CreditsPill credits={credits} />
-        )}
+      <div className="flex min-h-10 items-center justify-self-end gap-3 lg:min-h-13 lg:gap-8">
+        {credits === null && <Skeleton radius="full" className="h-10 w-28 lg:w-36" />}
+        {typeof credits === "number" && <CreditsPill credits={credits} />}
         <span className="hidden sm:block">
           <IconButton icon={Bell} label="Notifications" shape="round" />
         </span>
-        <Link
-          href="/profile"
-          aria-label="Account"
-          className={cx("inline-flex items-center gap-2 rounded-full", focusRing)}
-        >
-          <Avatar src={user.avatarSrc} name={user.name} className="size-10 lg:size-13" />
-          <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-ink" />
-        </Link>
+        {account}
       </div>
     </header>
   );

@@ -29,6 +29,7 @@ import { MediaFrame } from "@/components/ui/media-frame";
 import { NavItem, NavMenu } from "@/components/ui/nav-menu";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Tag } from "@/components/ui/tag";
+import { Avatar } from "@/components/ui/avatar";
 import { TopNav } from "@/components/ui/top-nav";
 import { RatioDemo } from "./_parts/demos";
 import { Hero } from "./_parts/hero";
@@ -55,7 +56,7 @@ export default function DesignSystemPage() {
       <TopNav
         active="pricing"
         credits={240}
-        user={{ name: "Placeholder avatar", avatarSrc: "/design-system/avatar.png" }}
+        account={<Avatar src="/design-system/avatar.png" name="Placeholder avatar" className="size-10 lg:size-13" />}
       />
 
       <Hero />

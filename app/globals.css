@@ -124,3 +124,13 @@ body {
 .cl-signUp-start .cl-header {
   display: none;
 }
+
+/*
+  On the first step the labels are for screen readers only (the placeholders
+  show the names). Their row still takes a flex gap, so it leaves the flow
+  there. The password step keeps it: it holds "Forgot password?".
+*/
+.cl-signIn-start .cl-formFieldLabelRow,
+.cl-signUp-start .cl-formFieldLabelRow {
+  @apply sr-only;
+}

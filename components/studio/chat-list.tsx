@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { AccountButton } from "@/components/account/account-button";
 import { Barcode } from "@/components/ui/barcode";
 import { ButtonLink } from "@/components/ui/button";
 import { Divider } from "@/components/ui/divider";
@@ -60,7 +61,11 @@ function ChatListFrame({ children }: { children: React.ReactNode }) {
         <Divider />
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
-      <Barcode className="h-4 w-32 shrink-0" />
+      <div className="flex shrink-0 flex-col gap-4">
+        <Divider />
+        <AccountButton variant="row" />
+        <Barcode className="h-4 w-32" />
+      </div>
     </div>
   );
 }
