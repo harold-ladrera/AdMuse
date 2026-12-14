@@ -86,6 +86,7 @@
   --shadow-control: 0 1px 2px rgb(11 15 26 / 0.08);
   --shadow-glow-teal: 0 0 0 2px var(--color-teal), 0 0 18px rgb(110 207 192 / 0.55);
   --shadow-glow-yellow: 0 0 16px rgb(255 212 92 / 0.6);
+  --shadow-focus: 0 0 0 3px var(--color-mint);
   --blur-glow: 14px;
 
   /* Spacing stays on Tailwind's 4px base: 2 4 6 8 12 = 8 16 24 32 48 px. */

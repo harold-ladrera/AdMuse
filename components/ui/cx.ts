@@ -1,0 +1,12 @@
+/** Joins class names, skipping false, null and undefined. */
+export function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(" ");
+}
+
+/** Keyboard focus ring shared by every interactive component. */
+export const focusRing =
+  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-strong";
+
+/** Press, disabled and transition behaviour shared by buttons and pills. */
+export const pressable =
+  "transition-[background-color,border-color,box-shadow,color,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
