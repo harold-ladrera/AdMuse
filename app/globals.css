@@ -1,26 +1,97 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+  AdMuse design tokens. This file is the only place with raw colors,
+  fonts, sizes, radii and shadows. Everything else uses the utilities
+  these tokens generate (bg-cream, text-ink, rounded-lg, shadow-glow-teal...).
+  The source is prompt-assets/admuse-design-system.png and plan 01.
+*/
 
+/* Fonts come from next/font in app/layout.tsx as CSS variables. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@theme {
+  /* Only our palette exists, so stray Tailwind colors can't sneak in. */
+  --color-*: initial;
+
+  /* Palette (exact values from the design) */
+  --color-cream: #faf6ed;
+  --color-ink: #0b0f1a;
+  --color-mint: #cdefe4;
+  --color-teal: #6ecfc0;
+  --color-yellow: #ffd45c;
+
+  /* Supporting colors (sampled from the design) */
+  --color-surface: #fdfaf4;
+  --color-mist: #efede6;
+  --color-mint-soft: #e6f2ea;
+  --color-teal-strong: #22b8ac;
+  --color-yellow-strong: #f5c53d;
+  --color-ink-soft: #1f2433;
+  --color-ink-muted: #4a4d55;
+  --color-ink-subtle: #8a8d93;
+  --color-line: #9ea3ad;
+  --color-line-soft: #dcdad3;
+  --color-danger: #c2412d;
+
+  /* Type scale */
+  --text-display: 80px;
+  --text-display--line-height: 0.95;
+  --text-display--letter-spacing: -0.01em;
+  --text-display--font-weight: 700;
+
+  --text-display-sm: 48px;
+  --text-display-sm--line-height: 1;
+  --text-display-sm--font-weight: 700;
+
+  --text-h1: 48px;
+  --text-h1--line-height: 1.05;
+  --text-h1--font-weight: 700;
+
+  --text-h2: 24px;
+  --text-h2--line-height: 1.2;
+  --text-h2--font-weight: 600;
+
+  --text-title: 22px;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 700;
+
+  --text-eyebrow: 18px;
+  --text-eyebrow--line-height: 1.3;
+  --text-eyebrow--letter-spacing: 0.3em;
+
+  --text-body: 16px;
+  --text-body--line-height: 1.5;
+
+  --text-label: 14px;
+  --text-label--line-height: 1.2;
+  --text-label--letter-spacing: 0.02em;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 1.35;
+
+  /* Radii. Pills use rounded-full. */
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* Shadows and glows */
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 3px rgb(11 15 26 / 0.06);
+  --shadow-control: 0 1px 2px rgb(11 15 26 / 0.08);
+  --shadow-glow-teal: 0 0 0 2px var(--color-teal), 0 0 18px rgb(110 207 192 / 0.55);
+  --shadow-glow-yellow: 0 0 16px rgb(255 212 92 / 0.6);
+  --blur-glow: 14px;
+
+  /* Spacing stays on Tailwind's 4px base: 2 4 6 8 12 = 8 16 24 32 48 px. */
+  --spacing: 4px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  @apply bg-cream font-sans text-body text-ink antialiased;
 }
