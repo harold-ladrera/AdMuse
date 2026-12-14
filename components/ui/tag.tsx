@@ -24,8 +24,8 @@ export function Tag({ variant = "neutral", icon: Icon, children, className }: Ta
   return (
     <span
       className={cx(
-        "inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-4 font-mono text-label uppercase [&_svg]:size-4",
-        variant === "status" && "text-caption",
+        "inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full font-mono uppercase [&_svg]:size-4",
+        variant === "status" || variant === "icon" ? "px-3 text-caption" : "px-4 text-label",
         variants[variant],
         className,
       )}

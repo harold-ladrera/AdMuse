@@ -15,7 +15,7 @@ export function NavTab({ icon: Icon, active, className, children, ...props }: Na
     <Link
       aria-current={active ? "page" : undefined}
       className={cx(
-        "inline-flex h-11 items-center justify-center gap-4 rounded-full px-8 font-mono text-label uppercase",
+        "inline-flex h-11 items-center justify-center gap-4 rounded-full px-8 font-mono text-body uppercase",
         active ? "bg-ink text-cream" : "text-ink hover:bg-mint-soft",
         focusRing,
         pressable,

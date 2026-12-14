@@ -71,6 +71,13 @@
   --text-label--line-height: 1.2;
   --text-label--letter-spacing: 0.02em;
 
+  /* Dev page only: the "Aa" specimen and the H1 sample as the design draws it. */
+  --text-specimen: 128px;
+  --text-specimen--line-height: 1;
+  --text-sample: 32px;
+  --text-sample--line-height: 1.1;
+  --text-sample--font-weight: 700;
+
   --text-caption: 12px;
   --text-caption--line-height: 1.35;
 

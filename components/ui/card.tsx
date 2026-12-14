@@ -11,7 +11,7 @@ export function Card({ title, className, children, ...props }: CardProps) {
   return (
     <section
       className={cx(
-        "flex flex-col gap-6 rounded-lg border border-line bg-surface p-6 shadow-card",
+        "flex min-w-0 flex-col gap-6 rounded-lg border border-line bg-surface p-6 shadow-card",
         className,
       )}
       {...props}

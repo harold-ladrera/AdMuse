@@ -1,7 +1,8 @@
 import { cx } from "./cx";
 
 // A fixed pattern of bar widths and gaps, so every render matches.
-const PATTERN = [1, 1, 2, 1, 1, 3, 1, 1, 1, 2, 2, 1, 1, 1, 3, 1, 2, 1, 1, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 1];
+const BASE = [1, 1, 2, 1, 1, 3, 1, 1, 1, 2, 2, 1, 1, 1, 3, 1, 2, 1, 1, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 1];
+const PATTERN = [...BASE, ...BASE, ...BASE];
 
 // Where each inked bar starts, computed once. Even entries are bars, odd are gaps.
 const STARTS = PATTERN.map((_, i) => PATTERN.slice(0, i).reduce((sum, w) => sum + w, 0));

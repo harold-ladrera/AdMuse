@@ -27,8 +27,12 @@ export function TopNav({ active, credits, user, className }: TopNavProps) {
       )}
     >
       <Link href="/" aria-label="AdMuse home" className={cx("justify-self-start rounded-md", focusRing)}>
-        <Logo className="hidden sm:inline-flex" />
-        <Logo withWordmark={false} className="sm:hidden" />
+        <span className="hidden sm:block">
+          <Logo />
+        </span>
+        <span className="sm:hidden">
+          <Logo withWordmark={false} />
+        </span>
       </Link>
 
       <nav
@@ -45,7 +49,9 @@ export function TopNav({ active, credits, user, className }: TopNavProps) {
 
       <div className="flex items-center justify-self-end gap-3 lg:gap-8">
         <CreditsPill credits={credits} />
-        <IconButton icon={Bell} label="Notifications" shape="round" className="hidden sm:inline-flex" />
+        <span className="hidden sm:block">
+          <IconButton icon={Bell} label="Notifications" shape="round" />
+        </span>
         <Link
           href="/profile"
           aria-label="Account"

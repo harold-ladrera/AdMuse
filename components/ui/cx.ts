@@ -1,4 +1,8 @@
-/** Joins class names, skipping false, null and undefined. */
+/**
+ * Joins class names, skipping false, null and undefined. It does not merge
+ * conflicts, so a component's className may only add utilities, never
+ * override its own (wrap the component to hide or resize it instead).
+ */
 export function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
