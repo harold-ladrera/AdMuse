@@ -1,16 +1,19 @@
-import { connection } from "next/server";
-
-const SAMPLE_USER_ID = "sample-user";
+import { auth } from "@clerk/nextjs/server";
 
 /**
- * STUB until the auth plan. Returns the sample user so the studio can read
- * sample data. The auth plan replaces the body with Clerk's auth() and a
- * redirect to /sign-in. Never ship real data behind this stub.
+ * The real identity check. Call it on the first line of every page, layout
+ * and server action: proxy.ts only redirects early, and server actions are
+ * public endpoints it can't be trusted to cover. `npm run check:auth`
+ * enforces this for server actions and route handlers.
  *
- * It awaits connection() first, like a real cookie read would, so every
- * page that calls it renders per request inside its Suspense boundary.
+ * Signed out, it redirects to sign in (and back here afterwards). It reads
+ * the request, so callers render per request inside their Suspense boundary.
+ *
+ * Route handlers need a 401 instead of a redirect: add a variant with the
+ * first one.
  */
 export async function requireUserId(): Promise<string> {
-  await connection();
-  return SAMPLE_USER_ID;
+  const { userId, redirectToSignIn } = await auth();
+  if (!userId) return redirectToSignIn();
+  return userId;
 }

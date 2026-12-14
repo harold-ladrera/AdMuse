@@ -1,6 +1,8 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk, Space_Mono } from "next/font/google";
+import { AFTER_AUTH_URL, SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
+import { clerkAppearance, clerkLocalization } from "@/lib/clerk-appearance";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -34,7 +36,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${spaceGrotesk.variable} ${inter.variable} ${spaceMono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col">
-        <ClerkProvider>
+        <ClerkProvider
+          appearance={clerkAppearance}
+          localization={clerkLocalization}
+          signInUrl={SIGN_IN_URL}
+          signUpUrl={SIGN_UP_URL}
+          signInFallbackRedirectUrl={AFTER_AUTH_URL}
+          signUpFallbackRedirectUrl={AFTER_AUTH_URL}
+          afterSignOutUrl={SIGN_IN_URL}
+        >
           {children}
         </ClerkProvider>
       </body>

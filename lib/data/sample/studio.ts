@@ -168,9 +168,8 @@ const chats: SampleChat[] = [
   },
 ];
 
-const usage: Record<string, Usage> = {
-  [SAMPLE_USER_ID]: { plan: "pro", used: 37, limit: 200, remaining: 163 },
-};
+/** The sample owner's month. Every signed-in user gets it (see ownerOf). */
+const sampleUsageRow: Usage = { plan: "pro", used: 37, limit: 200, remaining: 163 };
 
 async function simulate() {
   const delay = Number(process.env.SAMPLE_DELAY_MS ?? 0);
@@ -184,12 +183,22 @@ function withoutOwner(chat: SampleChat): ChatDetail {
   return rest;
 }
 
+/**
+ * Until the database (plan 03): the sample chats belong to whoever is signed
+ * in, so every real Clerk user sees a filled studio. The "other-user" chat
+ * stays foreign, so opening it still shows the same 404 as a missing chat.
+ */
+function ownerOf(chat: SampleChat, callerId: string): string {
+  return chat.userId === SAMPLE_USER_ID ? callerId : chat.userId;
+}
+
 export async function sampleChats(userId: string): Promise<ChatDetail[]> {
   await simulate();
-  return chats.filter((chat) => chat.userId === userId).map(withoutOwner);
+  return chats.filter((chat) => ownerOf(chat, userId) === userId).map(withoutOwner);
 }
 
 export async function sampleUsage(userId: string): Promise<Usage> {
+  void userId;
   await simulate();
-  return usage[userId] ?? { plan: "free", used: 0, limit: 10, remaining: 10 };
+  return sampleUsageRow;
 }

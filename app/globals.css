@@ -1,3 +1,9 @@
+/*
+  Clerk's component styles live in the "clerk" layer (cssLayerName in
+  lib/clerk-appearance.ts), after base and before utilities, so the classes
+  we pass to Clerk's `elements` win without !important.
+*/
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
 /*
@@ -43,6 +49,11 @@
   --text-display--line-height: 0.95;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 700;
+
+  /* Sign in and sign up headings (plan 03). */
+  --text-display-md: 60px;
+  --text-display-md--line-height: 1.05;
+  --text-display-md--font-weight: 700;
 
   --text-display-sm: 48px;
   --text-display-sm--line-height: 1;
@@ -102,4 +113,14 @@
 
 body {
   @apply bg-cream font-sans text-body text-ink antialiased;
+}
+
+/*
+  Clerk's sign in and sign up: on the first step our own heading says the
+  same thing, so Clerk's header hides. Later steps (password, email code)
+  keep it, because it's their only title.
+*/
+.cl-signIn-start .cl-header,
+.cl-signUp-start .cl-header {
+  display: none;
 }
