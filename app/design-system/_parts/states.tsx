@@ -55,7 +55,7 @@ export function States() {
           <IconButton icon={Download} label="Download" disabled />
         </Row>
         <Row label="Avatar fallback">
-          <Avatar name="Harper" />
+          <Avatar name="Harper" className="size-13" />
         </Row>
         <Row label="Media picker: selected">
           <PickerDemo />

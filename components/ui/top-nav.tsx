@@ -57,7 +57,7 @@ export function TopNav({ active, credits, user, className }: TopNavProps) {
           aria-label="Account"
           className={cx("inline-flex items-center gap-2 rounded-full", focusRing)}
         >
-          <Avatar src={user.avatarSrc} name={user.name} size={52} className="size-10 lg:size-13" />
+          <Avatar src={user.avatarSrc} name={user.name} className="size-10 lg:size-13" />
           <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-ink" />
         </Link>
       </div>

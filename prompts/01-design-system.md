@@ -1,6 +1,6 @@
 # 01 · Design system
 
-Status: approved
+Status: done
 
 **Request:** "Build the design system exactly as shown in the attached image. Turn every color, font, size, radius and glow into theme tokens, and every element into a reusable component with its states. Then add a page that shows them all, in development only, so we can compare it with the image on desktop and phone. @prompt-assets/admuse-design-system.png"
 
@@ -148,15 +148,15 @@ They are cut once with `sharp`, which is already in `node_modules` as a Next dep
 
 ## Steps
 
-- [ ] 1. Install `lucide-react@1.91.0` (exact) and add the `typecheck` script. (check: `npm ls lucide-react` shows 1.91.0)
-- [ ] 2. Tokens: rewrite `app/globals.css` with the `@theme` table above, and change `app/layout.tsx` to load Space Grotesk, Inter and Space Mono as variables, with the title "AdMuse". (check: `npm run build` passes)
-- [ ] 3. Crop the five photos into `public/design-system/`. (check: five files at the expected sizes)
-- [ ] 4. Primitives: `cx`, `Button`/`ButtonLink`, `IconButton`, `Tag`, `ChoiceGroup`, `Input`, `PasswordInput`, `Checkbox`. (check: lint and typecheck pass)
-- [ ] 5. Containers and navigation: `Card`, `ActionCard`, `NavMenu`/`NavItem`, `NavTab`, `CreditsPill`, `Avatar`, `Logo`, `TopNav`. (check: lint and typecheck pass)
-- [ ] 6. Media and decorations: `MediaFrame`, `MediaPicker`, `CornerFrame`, `Barcode`, `GlowStreak`, `Divider`. (check: lint and typecheck pass)
-- [ ] 7. The `/design-system` page with `_parts/` and the States card, guarded by `notFound()` in production. (check: in dev it renders; after `npm run build && npm start` it is a 404)
-- [ ] 8. Compare: screenshot at 1440 and 390, list the differences next to the design, fix them and repeat until only the accepted ones remain. (check: the final screenshots and the difference list in Result)
-- [ ] 9. Grep for raw values: no hex, `rgb(`, `px` font sizes or arbitrary radii outside `globals.css`. (check: the grep output is empty, except `app/page.tsx`, which is out of scope)
+- [x] 1. Install `lucide-react@1.91.0` (exact) and add the `typecheck` script. (check: `npm ls lucide-react` shows 1.91.0)
+- [x] 2. Tokens: rewrite `app/globals.css` with the `@theme` table above, and change `app/layout.tsx` to load Space Grotesk, Inter and Space Mono as variables, with the title "AdMuse". (check: `npm run build` passes)
+- [x] 3. Crop the five photos into `public/design-system/`. (check: five files at the expected sizes)
+- [x] 4. Primitives: `cx`, `Button`/`ButtonLink`, `IconButton`, `Tag`, `ChoiceGroup`, `Input`, `PasswordInput`, `Checkbox`. (check: lint and typecheck pass)
+- [x] 5. Containers and navigation: `Card`, `ActionCard`, `NavMenu`/`NavItem`, `NavTab`, `CreditsPill`, `Avatar`, `Logo`, `TopNav`. (check: lint and typecheck pass)
+- [x] 6. Media and decorations: `MediaFrame`, `MediaPicker`, `CornerFrame`, `Barcode`, `GlowStreak`, `Divider`. (check: lint and typecheck pass)
+- [x] 7. The `/design-system` page with `_parts/` and the States card, guarded by `notFound()` in production. (check: in dev it renders; after `npm run build && npm start` it is a 404)
+- [x] 8. Compare: screenshot at 1440 and 390, list the differences next to the design, fix them and repeat until only the accepted ones remain. (check: the final screenshots and the difference list in Result)
+- [x] 9. Grep for raw values: no hex, `rgb(`, `px` font sizes or arbitrary radii outside `globals.css`. (check: the grep output is empty, except `app/page.tsx`, which is out of scope)
 
 ## Files
 
@@ -189,4 +189,30 @@ They are cut once with `sharp`, which is already in `node_modules` as a Next dep
 
 ## Result
 
+Shipped as planned: about 35 tokens in `app/globals.css`, 22 components in `components/ui/`, five cropped placeholder photos, and `/design-system`, which renders in dev and returns 404 after `next build`. Lint, typecheck, build, the raw-value grep and the production 404 all pass. The screenshots were taken with headless Edge (the phone view through a 390 px iframe, because the headless window has a minimum width).
+
+How it differed from the plan, and why:
+
+- **`cx` does not merge classes**, so a `className` can only add utilities. Passing `hidden` to a component that already had `inline-flex` lost to it, which showed the logo twice on the phone, and `px-3` fought `px-4` on tags. The fixes: wrap a component to hide it, add props for real variants (`MediaFrame radius`), and make conflicting base classes conditional. This rule is now in the comment on `cx.ts`.
+- **Cards got `min-w-0`**, because button labels that don't wrap stretched the grid cells past 390 px.
+- **Added tokens:** `--shadow-focus` (the input focus ring), `--text-display-sm` (the hero on phones), and `--text-specimen` and `--text-sample` (the "Aa" and the H1 sample as the design draws them).
+- **Avatar** takes its size from `className` instead of a `size` prop, which removed an inline style.
+- **The principle check** worked for every `teal` use (swatch, glows, AI dot, checkbox). The logo, the bolt icon and the hero underline use `teal-strong`, a separate token, so they did not move. The plan had wrongly said the logo would.
+- **Spacing squares** are drawn at the image's scale (18 to 76 px), and the labels give the real 8 to 48 px values.
+
+Differences from the image that remain (accepted):
+
+1. The display type is Space Grotesk, rounder than the image's angular letters (the user's choice to follow the labels).
+2. Space Mono labels are wider than the image's, so the two small tags use caption size to fit on one row.
+3. The logo is a redraw, and the barcode pattern differs.
+4. At 1440 px, "Create product ads with AI." wraps to two lines in the Cards card.
+5. The hero hairline, ring and streak positions are approximations.
+6. The 404 response still carries the page title metadata. This is harmless.
+
+Not verified: the keyboard pass (Tab, arrow keys and Space), because the headless browser can't drive input. Do it by hand.
+
+One-pass prompt: "Build plan 01's tokens and components with a cx that never overrides base classes, cards with min-w-0, screenshots through a 390 px iframe in headless Edge, and tokens for every size the dev page draws."
+
 ## What we learned
+
+A design system is only a single source of truth when overriding it is impossible, not just discouraged. Resetting Tailwind's color and radius namespaces made stray values fail at build time, and the no-merge `cx` rule makes overrides visible as props instead of hidden class fights. Visual checks need a real phone width: a 390 px window in a headless browser can quietly render wider.
