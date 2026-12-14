@@ -227,7 +227,9 @@ Differences from the design that remain (accepted):
 2. Generate, Edit, attach, send and the chat Ellipsis are disabled (50 % opacity), because the studio is read only.
 3. The credits pill shows 163, not 240 (sample Pro usage).
 4. Message text wraps slightly differently, and the empty space between the variations and the composer is taller.
-5. The large previews of variations 2 and 3 are soft (small crops).
+5. The large previews of perfume variations 2 and 3 are soft (small crops).
+
+Follow-up: the user supplied sample photos. The product shots and the five 4:5 ads in `public/studio-samples/` replace the design crops, except perfume variations 2 and 3. The skincare thumbnail is a square crop of its ad, because there was no plain product shot. Sneaker, Headphone, Skincare and Coffee now have a finished first round, then a refinement that is generating, waiting, failed, or mixed. So the large "Generating", "Waiting" and "Failed" preview placeholders no longer show in sample chats.
 
 Checked: screenshots at 1440 (perfume, every state, empty, loading, error, resize open) and at 390 and 820 through Edge's DevTools protocol with device emulation. Page width is exactly 390 at 390 px. Picking a variation switches the phone to Preview. The drawer moves focus to Close, and Esc closes it. Arrow keys move through the variation and ratio radios, skipping the disabled 16:9. The swap check changed one sample title, and it showed in the list and on the page with no component edit.
 

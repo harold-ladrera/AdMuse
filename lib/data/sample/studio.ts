@@ -1,13 +1,14 @@
 /**
  * Sample data for the studio until the database exists (plan 02).
- * Only lib/data/studio.ts may import this file. The photos are placeholders
- * cropped from prompt-assets/admuse-studio.png.
+ * Only lib/data/studio.ts may import this file. The photos in
+ * public/studio-samples/ are placeholders: the product shots and ads were
+ * supplied as samples, and var-2 and var-3 are cropped from the design.
  *
  * Dev switches, read from .env:
  *   SAMPLE_DELAY_MS=3000  slows every read, to see the loading states
  *   SAMPLE_FAIL=1         makes every read throw, to see the error state
  */
-import type { ChatDetail, ImageRef, Usage } from "../studio-types";
+import type { ChatDetail, ImageRef, Message, Usage, Variation } from "../studio-types";
 
 type SampleChat = ChatDetail & { userId: string };
 
@@ -17,167 +18,144 @@ function photo(name: string, alt: string, width: number, height: number): ImageR
   return { src: `/studio-samples/${name}.png`, alt: `Placeholder: ${alt}`, width, height };
 }
 
-const thumbs = {
-  perfume: photo("chat-perfume", "perfume bottle", 62, 62),
-  sneaker: photo("chat-sneaker", "white sneaker", 62, 62),
-  headphones: photo("chat-headphones", "silver headphones", 62, 62),
-  skincare: photo("chat-skincare", "skincare jar", 62, 62),
-  coffee: photo("chat-coffee", "coffee mug", 62, 62),
+/** Product photos, shown in the chat list. */
+const products = {
+  perfume: photo("product-perfume", "pink perfume bottle", 1254, 1254),
+  sneaker: photo("product-sneaker", "white and black sneaker", 1448, 1086),
+  headphones: photo("product-headphones", "black headphones", 1448, 1086),
+  skincare: photo("product-skincare", "skincare cream jar", 640, 640),
+  coffee: photo("product-coffee", "coffee mug", 1448, 1086),
 };
+
+/** Finished ads (4:5), one per product. */
+const ads = {
+  perfume: photo("ad-perfume", "perfume ad with lilies on mint", 1122, 1402),
+  sneaker: photo("ad-sneaker", "sneaker ad with lilies on mint", 1122, 1402),
+  headphones: photo("ad-headphones", "headphones ad with lilies on mint", 1122, 1402),
+  skincare: photo("ad-skincare", "skincare ad with lilies on mint", 1122, 1402),
+  coffee: photo("ad-coffee", "coffee cup ad with lilies on mint", 1122, 1402),
+};
+
+function message(id: string, role: Message["role"], text: string, createdAt: string, variations: Variation[] = []): Message {
+  return { id, role, text, createdAt, variations };
+}
+
+/**
+ * A chat with a finished first round, then a refinement still in a given
+ * state, so each state shows in the conversation while the preview has an ad.
+ */
+function twoRounds(opts: {
+  key: keyof typeof ads;
+  id: string;
+  title: string;
+  day: string;
+  prompt: string;
+  followUp: string;
+  reply: string;
+  refinement: Variation[];
+}): SampleChat {
+  const at = (time: string) => `2026-12-${opts.day}T${time}:00Z`;
+  return {
+    userId: SAMPLE_USER_ID,
+    id: opts.id,
+    title: opts.title,
+    thumbnail: products[opts.key],
+    updatedAt: at("10:06"),
+    selectedVariationId: `${opts.key}-v1`,
+    messages: [
+      message(`${opts.key}-m1`, "user", opts.prompt, at("10:00")),
+      message(`${opts.key}-m2`, "assistant", "Here's a first concept.", at("10:01"), [
+        { id: `${opts.key}-v1`, status: "succeeded", image: ads[opts.key] },
+      ]),
+      message(`${opts.key}-m3`, "user", opts.followUp, at("10:05")),
+      message(`${opts.key}-m4`, "assistant", opts.reply, at("10:06"), opts.refinement),
+    ],
+  };
+}
 
 const chats: SampleChat[] = [
   {
     userId: SAMPLE_USER_ID,
     id: "perfume-campaign",
     title: "Perfume Campaign",
-    thumbnail: thumbs.perfume,
+    thumbnail: products.perfume,
     updatedAt: "2026-12-14T10:25:00Z",
     selectedVariationId: "perfume-v1",
     messages: [
-      {
-        id: "perfume-m1",
-        role: "user",
-        text: "Create a luxury perfume campaign for our new fragrance.",
-        createdAt: "2026-12-14T10:24:00Z",
-        variations: [],
-      },
-      {
-        id: "perfume-m2",
-        role: "assistant",
-        text: "Got it. I'll generate a high-end product ad with a refined, editorial look.\n\nPrefer any specific style or mood?",
-        createdAt: "2026-12-14T10:24:00Z",
-        variations: [],
-      },
-      {
-        id: "perfume-m3",
-        role: "user",
-        text: "Luxurious, modern, minimal. Use soft light, flower elements, and an elegant headline.",
-        createdAt: "2026-12-14T10:25:00Z",
-        variations: [],
-      },
-      {
-        id: "perfume-m4",
-        role: "assistant",
-        text: "Perfect. Here are 3 ad concepts for your perfume.",
-        createdAt: "2026-12-14T10:25:00Z",
-        variations: [
-          // Variation 1 has a large crop for the preview; 2 and 3 only small ones.
-          { id: "perfume-v1", status: "succeeded", image: photo("preview", "perfume ad with lilies on mint", 426, 576) },
-          { id: "perfume-v2", status: "succeeded", image: photo("var-2", "perfume ad with petals on peach", 131, 144) },
-          { id: "perfume-v3", status: "succeeded", image: photo("var-3", "perfume ad with lilies and silk", 131, 144) },
-        ],
-      },
+      message("perfume-m1", "user", "Create a luxury perfume campaign for our new fragrance.", "2026-12-14T10:24:00Z"),
+      message(
+        "perfume-m2",
+        "assistant",
+        "Got it. I'll generate a high-end product ad with a refined, editorial look.\n\nPrefer any specific style or mood?",
+        "2026-12-14T10:24:00Z",
+      ),
+      message(
+        "perfume-m3",
+        "user",
+        "Luxurious, modern, minimal. Use soft light, flower elements, and an elegant headline.",
+        "2026-12-14T10:25:00Z",
+      ),
+      message("perfume-m4", "assistant", "Perfect. Here are 3 ad concepts for your perfume.", "2026-12-14T10:25:00Z", [
+        { id: "perfume-v1", status: "succeeded", image: ads.perfume },
+        // 2 and 3 are small crops from the design, so they look soft when previewed large.
+        { id: "perfume-v2", status: "succeeded", image: photo("var-2", "perfume ad with petals on peach", 131, 144) },
+        { id: "perfume-v3", status: "succeeded", image: photo("var-3", "perfume ad with lilies and silk", 131, 144) },
+      ]),
     ],
   },
-  {
-    userId: SAMPLE_USER_ID,
+  twoRounds({
+    key: "sneaker",
     id: "sneaker-launch",
     title: "Sneaker Launch",
-    thumbnail: thumbs.sneaker,
-    updatedAt: "2026-12-09T16:02:00Z",
-    selectedVariationId: null,
-    messages: [
-      {
-        id: "sneaker-m1",
-        role: "user",
-        text: "Launch ad for our new running sneaker. Bright, energetic, city streets at dawn.",
-        createdAt: "2026-12-09T16:01:00Z",
-        variations: [],
-      },
-      {
-        id: "sneaker-m2",
-        role: "assistant",
-        text: "On it. Here are 2 concepts.",
-        createdAt: "2026-12-09T16:02:00Z",
-        variations: [
-          { id: "sneaker-v1", status: "running" },
-          { id: "sneaker-v2", status: "running" },
-        ],
-      },
+    day: "09",
+    prompt: "Launch ad for our new running sneaker. Fresh, light, mint tones.",
+    followUp: "Love it. Try two more on city streets at dawn.",
+    reply: "On it. Here are 2 concepts.",
+    refinement: [
+      { id: "sneaker-v2", status: "running" },
+      { id: "sneaker-v3", status: "running" },
     ],
-  },
-  {
-    userId: SAMPLE_USER_ID,
+  }),
+  twoRounds({
+    key: "headphones",
     id: "headphone-ad",
     title: "Headphone Ad",
-    thumbnail: thumbs.headphones,
-    updatedAt: "2026-12-08T09:40:00Z",
-    selectedVariationId: null,
-    messages: [
-      {
-        id: "headphone-m1",
-        role: "user",
-        text: "Minimal studio ad for silver headphones. Soft shadows, one accent color.",
-        createdAt: "2026-12-08T09:39:00Z",
-        variations: [],
-      },
-      {
-        id: "headphone-m2",
-        role: "assistant",
-        text: "Queued 3 concepts. They start in a moment.",
-        createdAt: "2026-12-08T09:40:00Z",
-        variations: [
-          { id: "headphone-v1", status: "queued" },
-          { id: "headphone-v2", status: "queued" },
-          { id: "headphone-v3", status: "queued" },
-        ],
-      },
+    day: "08",
+    prompt: "Minimal studio ad for our headphones. Soft light, one accent color.",
+    followUp: "Now try 3 with darker, moodier light.",
+    reply: "Queued 3 concepts. They start in a moment.",
+    refinement: [
+      { id: "headphones-v2", status: "queued" },
+      { id: "headphones-v3", status: "queued" },
+      { id: "headphones-v4", status: "queued" },
     ],
-  },
-  {
-    userId: SAMPLE_USER_ID,
+  }),
+  twoRounds({
+    key: "skincare",
     id: "skincare-product",
     title: "Skincare Product",
-    thumbnail: thumbs.skincare,
-    updatedAt: "2026-12-07T14:15:00Z",
-    selectedVariationId: null,
-    messages: [
-      {
-        id: "skincare-m1",
-        role: "user",
-        text: "Clean, calm ad for our night cream. Marble, morning light.",
-        createdAt: "2026-12-07T14:14:00Z",
-        variations: [],
-      },
-      {
-        id: "skincare-m2",
-        role: "assistant",
-        text: "Here are 2 concepts.",
-        createdAt: "2026-12-07T14:15:00Z",
-        variations: [
-          { id: "skincare-v1", status: "failed", reason: "The image service refused the request.", refunded: true },
-          { id: "skincare-v2", status: "failed", reason: "The image service refused the request.", refunded: true },
-        ],
-      },
+    day: "07",
+    prompt: "Clean, calm ad for our night cream. Flowers, water, soft mint.",
+    followUp: "Try 2 more on marble in morning light.",
+    reply: "Here are 2 concepts.",
+    refinement: [
+      { id: "skincare-v2", status: "failed", reason: "The image service refused the request.", refunded: true },
+      { id: "skincare-v3", status: "failed", reason: "The image service refused the request.", refunded: true },
     ],
-  },
-  {
-    userId: SAMPLE_USER_ID,
+  }),
+  twoRounds({
+    key: "coffee",
     id: "coffee-brand",
     title: "Coffee Brand",
-    thumbnail: thumbs.coffee,
-    updatedAt: "2026-12-05T08:31:00Z",
-    selectedVariationId: null,
-    messages: [
-      {
-        id: "coffee-m1",
-        role: "user",
-        text: "Cozy morning ad for our ceramic mug. Warm wood, steam, a hint of autumn.",
-        createdAt: "2026-12-05T08:30:00Z",
-        variations: [],
-      },
-      {
-        id: "coffee-m2",
-        role: "assistant",
-        text: "Here are 2 concepts.",
-        createdAt: "2026-12-05T08:31:00Z",
-        variations: [
-          { id: "coffee-v1", status: "running" },
-          { id: "coffee-v2", status: "failed", reason: "It took too long, so we stopped it.", refunded: true },
-        ],
-      },
+    day: "05",
+    prompt: "Cozy ad for our takeaway cup. Fresh, light, a few coffee beans.",
+    followUp: "Two more, warmer and cozier.",
+    reply: "Here are 2 concepts.",
+    refinement: [
+      { id: "coffee-v2", status: "running" },
+      { id: "coffee-v3", status: "failed", reason: "It took too long, so we stopped it.", refunded: true },
     ],
-  },
+  }),
   {
     // Belongs to someone else: proves the studio answers 404 for it.
     userId: "other-user",
