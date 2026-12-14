@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 
-export type TagVariant = "plan" | "neutral" | "outline" | "status" | "icon";
+export type TagVariant = "plan" | "neutral" | "outline" | "status" | "icon" | "accent";
 
 const variants: Record<TagVariant, string> = {
   plan: "bg-mint text-ink",
@@ -10,6 +10,8 @@ const variants: Record<TagVariant, string> = {
   outline: "border border-ink bg-surface text-ink",
   status: "border border-line-soft bg-surface text-ink",
   icon: "border border-line-soft bg-surface text-ink",
+  // Like the credits pill: a section label with a filled teal icon.
+  accent: "bg-mint-soft text-ink [&_svg]:fill-teal-strong [&_svg]:text-teal-strong",
 };
 
 type TagProps = {

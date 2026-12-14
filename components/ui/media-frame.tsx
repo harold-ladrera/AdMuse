@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { cx } from "./cx";
 
+const radii = { md: "rounded-md", lg: "rounded-lg", xl: "rounded-xl" };
+
 type MediaFrameProps = {
   src: string;
   alt: string;
@@ -9,8 +11,10 @@ type MediaFrameProps = {
   /** Shows the teal glow used for the chosen image. */
   selected?: boolean;
   priority?: boolean;
-  /** Corner radius: lg for thumbnails, xl for hero images. */
-  radius?: "lg" | "xl";
+  /** Width divided by height, for shapes that come from data, such as a chosen crop. */
+  aspectRatio?: number;
+  /** Corner radius: md for small list thumbnails, lg for thumbnails, xl for hero images. */
+  radius?: "md" | "lg" | "xl";
   /** Set the size or aspect here, such as "aspect-square w-32". */
   className?: string;
 };
@@ -22,6 +26,7 @@ export function MediaFrame({
   sizes,
   selected,
   priority,
+  aspectRatio,
   radius = "lg",
   className,
 }: MediaFrameProps) {
@@ -29,10 +34,11 @@ export function MediaFrame({
     <div
       className={cx(
         "relative overflow-hidden bg-mist transition-shadow duration-150",
-        radius === "lg" ? "rounded-lg" : "rounded-xl",
+        radii[radius],
         selected && "shadow-glow-teal",
         className,
       )}
+      style={aspectRatio ? { aspectRatio } : undefined}
     >
       <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className="object-cover" />
     </div>

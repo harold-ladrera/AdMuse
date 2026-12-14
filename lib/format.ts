@@ -1,0 +1,25 @@
+// Times are shown in UTC until we know the user's time zone.
+const timeFormat = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** "10:24" */
+export function formatTime(iso: string) {
+  return timeFormat.format(new Date(iso));
+}
+
+/** "10:24" when the date is today, otherwise "Dec 9". */
+export function formatChatDate(iso: string, now: Date) {
+  const date = new Date(iso);
+  const sameDay = date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
+  return sameDay ? timeFormat.format(date) : dayFormat.format(date);
+}

@@ -5,11 +5,13 @@ import { CreditsPill } from "./credits-pill";
 import { cx, focusRing } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
+import { Skeleton } from "./skeleton";
 import { NavTab } from "./nav-tab";
 
 type TopNavProps = {
   active?: "studio" | "pricing";
-  credits: number;
+  /** Generations left. null while loading shows a placeholder. */
+  credits: number | null;
   user: { name: string; avatarSrc?: string };
   className?: string;
 };
@@ -48,7 +50,11 @@ export function TopNav({ active, credits, user, className }: TopNavProps) {
       </nav>
 
       <div className="flex items-center justify-self-end gap-3 lg:gap-8">
-        <CreditsPill credits={credits} />
+        {credits === null ? (
+          <Skeleton radius="full" className="h-10 w-28 lg:w-36" />
+        ) : (
+          <CreditsPill credits={credits} />
+        )}
         <span className="hidden sm:block">
           <IconButton icon={Bell} label="Notifications" shape="round" />
         </span>

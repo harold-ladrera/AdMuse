@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { cx, focusRing, pressable } from "./cx";
 
 export type ButtonVariant = "primary" | "action" | "secondary" | "ghost";
-export type ButtonSize = "md" | "sm";
+export type ButtonSize = "lg" | "md" | "sm";
 
 const variants: Record<ButtonVariant, string> = {
   // Ink: the strong neutral button.
@@ -16,6 +16,7 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
+  lg: "h-12 gap-4 px-6 [&_svg]:size-5",
   md: "h-10 gap-3 px-6 [&_svg]:size-4.5",
   sm: "h-8 gap-2 px-4 [&_svg]:size-4",
 };

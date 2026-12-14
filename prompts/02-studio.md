@@ -1,6 +1,6 @@
 # 02 · Studio
 
-Status: approved
+Status: done
 
 **Request:** "Build the studio from the attached design using only our design system components. Include the chat sidebar with New chat, a conversation with variations, the preview, resize and download, and how an ad looks while waiting, generating, done or failed. The design shows one page, so build the empty state with product upload and prompt box from the same components and show me what you chose. Use sample data through a small data layer for now so we can swap in the real database later without touching the components, and make it work on phones. @prompt-assets/admuse-studio.png"
 
@@ -166,13 +166,13 @@ Variation 1 previews with `preview.png`. Variations 2 and 3 have only their smal
 - [x] 1. Crop the nine photos into `public/studio-samples/` with `sharp` from a scratchpad script. (check: nine files at the sizes above)
 - [x] 2. Data layer: `lib/data/studio-types.ts`, `lib/data/sample/studio.ts` (with `SAMPLE_DELAY_MS` and `SAMPLE_FAIL`), `lib/data/studio.ts`, the `lib/auth.ts` stub, and `.env.example`. (check: typecheck passes; nothing outside `lib/data/` imports `lib/data/sample`)
 - [x] 3. UI additions: `Skeleton`, `Sheet`, `IconButton` appearance and size, `Input` leading slot; add them to the design system page's States card. (check: lint and typecheck; `/design-system` still renders)
-- [ ] 4. Shell: `app/studio/layout.tsx` with header usage, chat list, drawer, skeletons, empty list, `error.tsx`; `/` redirects to `/studio`. (check: `/studio` renders the list; `SAMPLE_DELAY_MS=3000` shows skeletons; `SAMPLE_FAIL=1` shows the error)
-- [ ] 5. Chat page: messages, the four tile states, composer and toolbar, `not-found.tsx`. (check: each sample chat shows its state; `/studio/chat-private` and `/studio/nope` are 404s)
-- [ ] 6. Preview: shared selection, resize choice, download. (check: picking var-2 in either strip moves the glow in both and changes the preview; Download saves the file)
-- [ ] 7. Empty state on `/studio`: upload box with validation, variations, ideas, composer. (check: a JPG shows, a 12 MB file or a GIF shows the error)
-- [ ] 8. Phone and tablet: phone bar, drawer, Chat / Preview switch, sticky composer. (check: no horizontal scroll at 390 px)
-- [ ] 9. Compare: screenshots at 1440 and 390 for `/studio/perfume-campaign`, `/studio`, and one of each state, next to the design; fix and repeat until only accepted differences remain. (check: the screenshots and the difference list in Result)
-- [ ] 10. Raw-value grep, lint, typecheck, build. (check: all pass)
+- [x] 4. Shell: `app/studio/layout.tsx` with header usage, chat list, drawer, skeletons, empty list, `error.tsx`; `/` redirects to `/studio`. (check: `/studio` renders the list; `SAMPLE_DELAY_MS=3000` shows skeletons; `SAMPLE_FAIL=1` shows the error)
+- [x] 5. Chat page: messages, the four tile states, composer and toolbar, `not-found.tsx`. (check: each sample chat shows its state; `/studio/chat-private` and `/studio/nope` are 404s)
+- [x] 6. Preview: shared selection, resize choice, download. (check: picking var-2 in either strip moves the glow in both and changes the preview; Download saves the file)
+- [x] 7. Empty state on `/studio`: upload box with validation, variations, ideas, composer. (check: a JPG shows, a 12 MB file or a GIF shows the error)
+- [x] 8. Phone and tablet: phone bar, drawer, Chat / Preview switch, sticky composer. (check: no horizontal scroll at 390 px)
+- [x] 9. Compare: screenshots at 1440 and 390 for `/studio/perfume-campaign`, `/studio`, and one of each state, next to the design; fix and repeat until only accepted differences remain. (check: the screenshots and the difference list in Result)
+- [x] 10. Raw-value grep, lint, typecheck, build. (check: all pass)
 
 ## Files
 
@@ -210,8 +210,31 @@ Variation 1 previews with `preview.png`. Variations 2 and 3 have only their smal
 
 ## Result
 
-Filled at close-out.
+Shipped as planned: `/studio` (the new-chat empty state), `/studio/[chatId]` with the conversation, all four variation states, the preview, the resize choice and download, the chat list in a panel on desktop and in a drawer below 1280 px, and a Chat / Preview switch on phones. Data comes from `lib/data/studio.ts` over sample data. Lint, typecheck and build pass. Built from `components/ui/` plus 15 studio compositions, with no new tokens and no new dependencies.
+
+How it differed from the plan, and why:
+
+- **404 status.** Missing and foreign chats render the same not-found UI with `noindex`, but the HTTP status is **200**, not 404. Under Cache Components the shell is sent before the page's `notFound()` runs (documented in `file-conventions/loading.md`, "Status codes"). Invariant 1 still holds: both look identical, and the foreign chat's title never appears in the response. A real 404 would need a lookup in `proxy.ts`.
+- **`/` redirect** moved from `app/page.tsx` to `redirects()` in `next.config.ts`. A page that only calls `redirect()` logged "Could not validate `instant`" in dev.
+- **Errors in the layout.** `app/studio/error.tsx` can't catch errors in its own layout (the header and chat list), so `app/error.tsx` was added as well. Both use `LoadError`.
+- **Extra component changes:** `Button` size `lg` (the 48 px New chat), `MediaFrame` radius `md` and an `aspectRatio` prop, `Tag` variant `accent`, `ChoiceGroup` per-option `disabled` and `note`, and `TopNav` `credits: null` for loading. Also `lib/format.ts` for UTC times.
+- **Panels** use `pb-10` so the bottom corner brackets stay clear of content, and `px-4` on phones so the bubbles don't wrap after three words.
+- **Preview buttons** wrap and grow (`flex-wrap *:flex-1`), because three medium buttons don't fit in a tablet column.
+
+Differences from the design that remain (accepted):
+
+1. Variation 1's thumbnail is a center crop of the large image, so it shows the headline's edge. Real thumbnails will use Cloudinary's automatic crop.
+2. Generate, Edit, attach, send and the chat Ellipsis are disabled (50 % opacity), because the studio is read only.
+3. The credits pill shows 163, not 240 (sample Pro usage).
+4. Message text wraps slightly differently, and the empty space between the variations and the composer is taller.
+5. The large previews of variations 2 and 3 are soft (small crops).
+
+Checked: screenshots at 1440 (perfume, every state, empty, loading, error, resize open) and at 390 and 820 through Edge's DevTools protocol with device emulation. Page width is exactly 390 at 390 px. Picking a variation switches the phone to Preview. The drawer moves focus to Close, and Esc closes it. Arrow keys move through the variation and ratio radios, skipping the disabled 16:9. The swap check changed one sample title, and it showed in the list and on the page with no component edit.
+
+Not verified: a page-level error while the layout is fine (`SAMPLE_FAIL` breaks both), and real drag and drop (the code path is shared with the file picker).
+
+One-pass prompt: "Build plan 02 with the home redirect in next.config, an app/error.tsx for layout errors, accept a streamed 200 for not-found, panels padded clear of their corner brackets, and phone checks through Edge DevTools device emulation."
 
 ## What we learned
 
-Filled at close-out.
+A data layer that returns plain view models makes the UI provably independent of its source: the swap check is one grep plus one edit. With streaming, "not found" becomes a page state rather than a status code, so an ownership invariant should be stated in terms of what the response reveals, not the HTTP status.
