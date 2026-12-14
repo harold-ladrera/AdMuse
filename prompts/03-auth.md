@@ -1,6 +1,6 @@
 # 03 · Sign in, sign up and the account menu
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -109,15 +109,15 @@ Both pages are the same frame, mirrored.
 
 ## Steps
 
-- [ ] 1. Commit the `clerk init` scaffolding as is: package, lock, provider, skills (check: `npm ls @clerk/nextjs` shows 7.15.0).
-- [ ] 2. Move the keys: rename `.env.local` to `.env`, and add the two names to `.env.example` (check: `git check-ignore .env`, and the dev server starts with no keyless banner).
-- [ ] 3. `lib/auth.ts`: `requireUserId()` uses `auth()`, and calls `redirectToSignIn()` if there's no user. Delete the stub notes. The sample reader follows the caller (check: typecheck).
-- [ ] 4. `proxy.ts`: the allow list, then `auth.protect()` (check: `curl -I /studio` signed out gives a 307 to `/sign-in`, `/pricing` gives a 404 with no redirect, `/sign-in` gives a 200).
-- [ ] 5. `<ClerkProvider>`: URLs, variables, `cssLayerName`, and the layer order in `globals.css`, plus the `text-display-md` token (check: build).
-- [ ] 6. `components/auth/auth-page.tsx`, the `lib/clerk-appearance.ts` elements and localization, `public/icons/{mail,lock}.svg`, and both pages with metadata (check: screenshots at 1440 and 390 match the designs, then fix and repeat).
-- [ ] 7. `components/account/account-button.tsx` (client, `UserButton` themed, `variant: "row" | "avatar"`). Add it to the bottom of the sidebar and to `TopNav`, and make `TopNav` work signed out (check: the menu opens, Manage account opens the modal, Sign out lands on `/sign-in`).
-- [ ] 8. `scripts/check-auth.mjs` and `npm run check:auth` (check: it passes now, and fails on a temporary `"use server"` file without the guard, which is then deleted).
-- [ ] 9. Full verification, then close out.
+- [x] 1. Commit the `clerk init` scaffolding as is: package, lock, provider, skills (check: `npm ls @clerk/nextjs` shows 7.15.0).
+- [x] 2. Move the keys: rename `.env.local` to `.env`, and add the two names to `.env.example` (check: `git check-ignore .env`, and the dev server starts with no keyless banner).
+- [x] 3. `lib/auth.ts`: `requireUserId()` uses `auth()`, and calls `redirectToSignIn()` if there's no user. Delete the stub notes. The sample reader follows the caller (check: typecheck).
+- [x] 4. `proxy.ts`: the allow list, then `auth.protect()` (check: `curl -I /studio` signed out gives a 307 to `/sign-in`, `/pricing` gives a 404 with no redirect, `/sign-in` gives a 200).
+- [x] 5. `<ClerkProvider>`: URLs, variables, `cssLayerName`, and the layer order in `globals.css`, plus the `text-display-md` token (check: build).
+- [x] 6. `components/auth/auth-page.tsx`, the `lib/clerk-appearance.ts` elements and localization, `public/icons/{mail,lock}.svg`, and both pages with metadata (check: screenshots at 1440 and 390 match the designs, then fix and repeat).
+- [x] 7. `components/account/account-button.tsx` (client, `UserButton` themed, `variant: "row" | "avatar"`). Add it to the bottom of the sidebar and to `TopNav`, and make `TopNav` work signed out (check: the menu opens, Manage account opens the modal, Sign out lands on `/sign-in`).
+- [x] 8. `scripts/check-auth.mjs` and `npm run check:auth` (check: it passes now, and fails on a temporary `"use server"` file without the guard, which is then deleted).
+- [x] 9. Full verification, then close out.
 
 ## Files
 
@@ -168,4 +168,30 @@ Both pages are the same frame, mirrored.
 
 ## Result
 
+Shipped as planned. Signed-out visitors are sent to `/sign-in` everywhere except `/sign-in`, `/sign-up` and `/pricing`. `requireUserId()` is the real Clerk check, and `npm run check:auth` makes every future server action and route handler call it first. Both pages wrap Clerk's own `<SignIn />` and `<SignUp />` in our frame, and Clerk's `UserButton` is the account menu in the sidebar and the top nav.
+
+How the build differed from the plan, and why:
+
+- **Routes live in `lib/auth-routes.ts`.** `auth.protect()` in the proxy redirects to the middleware's own `signInUrl`, which provider props can't reach. So the sign-in URL and the allow list are written once, and both `proxy.ts` and `<ClerkProvider>` import them. The four URL variables `clerk init` wrote were removed from `.env`.
+- **`clerk init` left Clerk as `^7.15.0`.** It's pinned to `7.15.0`, like our other dependencies.
+- **Field icons are a mask on a `::before`.** The pseudo-element sits on Clerk's field (email) and input group (password) and takes its color from `bg-ink`, so the SVG files hold no color. On the first step Clerk's empty label row still took a flex gap, so it's `sr-only` there through `globals.css`. The password step keeps it, because it holds "Forgot password?".
+- **Both primary buttons read "Continue".** `formButtonPrimary` is one string for the whole app in Clerk's localization, so the design's "Sign In" and "Create account" aren't possible with prebuilt components.
+- **`MediaFrame` takes `size-full`, not `absolute inset-0`.** Its own `relative` wins over `absolute` in Tailwind's order.
+
+Remaining differences from the designs, all Clerk's:
+
+- Sign in has two steps (email, then password).
+- "Forgot password?" sits above the password field, not beside Remember me.
+- Clerk shows "Secured by Clerk" and the dev-only "Development mode".
+- The gap between the two sign-up fields is about 8 px wider than drawn.
+- On phones the bell hides below 640 px, as it already did in the studio.
+
+Verified: lint, typecheck, build, `check:auth` (and that it fails on unguarded actions), `clerk doctor`, signed-out redirects, the principle check with the proxy off, sign in with the password and the new-device code, return to `redirect_url`, the foreign chat rendering identically to a missing one, the account menu, Manage account, Sign out, and the Google handoff. Screenshots were taken at 1440 and 390 with headless Edge over the DevTools Protocol, because no Playwright MCP was connected.
+
+Not verified by automation: finishing a sign up. Clerk sends automated browsers to a Cloudflare check (`/sign-up/protect-check`) even with captcha off in the instance config.
+
+One prompt that would have produced this in one pass: "Add Clerk auth: themed prebuilt SignIn and SignUp (email and password plus Google) in our AuthPage frame from the designs, a proxy allow list for /sign-in, /sign-up and /pricing from one routes module, requireUserId() as the real check with a check:auth script, and UserButton as the account menu in the sidebar and top nav."
+
 ## What we learned
+
+Gate twice. The proxy is a fast, optimistic redirect, and the check in each page and action is the rule. We proved it by switching the proxy off: the page still redirected and leaked no data. With partial prerendering, though, that redirect arrives inside a 200 stream, not as a 307. A config value that both the proxy and the client need, such as the sign-in URL, belongs in one module that both import, not in provider props or env variables that only one side reads.
