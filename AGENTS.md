@@ -57,9 +57,9 @@ Never assume a version. Read `package.json` and `npm ls`, then the docs for thos
 
 Each kind of data has one source of truth. Ask before moving a responsibility.
 
-- **Identity.** Clerk owns it, with the themed `<SignIn />` and `<SignUp />`. `proxy.ts` is the optimistic gate with an allow list (`/sign-in`, `/sign-up`, `/pricing`). `requireUserId()` in `lib/auth.ts` is the real check, and it goes on the first line of every page, layout, route handler and server action. A thin `User` row (its id is the Clerk user id) is inserted with the first write, for foreign keys. Never copy email, name or plan.
+- **Identity.** Clerk owns it, with the themed `<SignIn />` and `<SignUp />`. `proxy.ts` is the optimistic gate with an allow list (`/sign-in`, `/sign-up`, `/pricing`). `requireUserId()` in `lib/auth.ts` is the real check, and it goes on the first line of every page, layout, route handler and server action. A thin `User` row (its id is the Clerk user id) is inserted with the first write, for foreign keys. Never copy email, name or plan. Until the auth plan, `requireUserId()` is a stub that returns the sample user, and it must be replaced before any real data exists.
 - **Plans.** Clerk Billing owns them. The plans are `free` and `pro`, and the Pro features are `four_variations`, `hd_download` and `full_history`. `lib/entitlements.ts` is the only code that knows plan keys, and it turns `has()` into numbers from `lib/plans.ts`. Everything else asks for entitlements.
-- **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
+- **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration. The studio reads `lib/data/studio.ts` (sample data until the database plan), and components import only `lib/data/studio-types.ts`, so the swap is one file.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
@@ -69,7 +69,7 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 
 Correctness rests on these. Never break one without asking. Every plan says which ones it touches.
 
-1. **Ownership.** Every read and write of user data filters by the caller's `userId`. Not yours and not found look the same, a 404.
+1. **Ownership.** Every read and write of user data filters by the caller's `userId`. Not yours and not found look the same, a 404. With Cache Components a not-found inside Suspense streams as 200 with `noindex`, so both must render identically, and a real 404 needs a check in `proxy.ts`.
 2. **Credits move only in a transaction**, together with the job rows they pay for. Use a conditional increment (`used + cost <= limit`), never read first and write later.
 3. **Idempotency.** Every paid job has a unique `idempotencyKey`. A repeat returns the existing job (catch the unique violation, SQL state 23505) and charges nothing.
 4. **Status moves forward only.** The order is queued, then running, then succeeded or failed. Each transition is a compare and set (`updateMany` with the expected status), and 0 rows means someone else did it. Failing refunds in the same transaction.
@@ -127,6 +127,9 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Clerk Billing.** Dev uses Clerk's test gateway (card 4242 4242 4242 4242). Production needs your own Stripe, and only USD works.
 - **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`.
 - **Layout data after an action.** Call `refresh()` (from `next/cache`) before `redirect()`, or the header's usage pill keeps its old number.
+- **Fixed redirects.** Put them in `next.config.ts` `redirects()`. A page that only calls `redirect()` logs an `instant` validation error in dev.
+- **Dev env and processes.** `next dev` keeps a variable after you delete it from `.env`, so restart it. Stopping `npm run dev` on Windows can leave the `next` process holding port 3000.
+- **Stale route types.** After deleting a route, `tsc` fails on `.next/types/validator.ts` until the next `next build`.
 - **Stale dev CSS.** Turbopack's dev cache can serve an old `globals.css`. Delete `.next/dev` and restart `npm run dev`.
 
 ## How we build features
