@@ -2,11 +2,10 @@
  * Names of the people who sent prompts, read from Clerk when a team's chat is
  * shown. Clerk owns them, so they are cached for a short time and never stored.
  */
-import { createClerkClient } from "@clerk/nextjs/server";
 import { cacheLife } from "next/cache";
 import { z } from "zod";
+import { askClerk } from "@/lib/clerk-api";
 
-const TIMEOUT_MS = 3_000;
 /** The most users one request to Clerk can return. */
 const MAX_PEOPLE = 500;
 
@@ -20,18 +19,9 @@ const peopleSchema = z.array(
 
 /** Each user's name, or their email when they have none. Deleted accounts are left out. Throws when Clerk can't answer. */
 export async function fetchNames(userIds: string[]): Promise<Record<string, string>> {
-  const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Clerk didn't answer within ${TIMEOUT_MS} ms.`)), TIMEOUT_MS);
-  });
-  try {
-    const answer = await Promise.race([clerk.users.getUserList({ userId: userIds, limit: MAX_PEOPLE }), timeout]);
-    const people = peopleSchema.parse(answer.data);
-    return Object.fromEntries(people.map((p) => [p.id, p.fullName || p.primaryEmailAddress?.emailAddress || "Teammate"]));
-  } finally {
-    clearTimeout(timer);
-  }
+  const answer = await askClerk((clerk) => clerk.users.getUserList({ userId: userIds, limit: MAX_PEOPLE }));
+  const people = peopleSchema.parse(answer.data);
+  return Object.fromEntries(people.map((p) => [p.id, p.fullName || p.primaryEmailAddress?.emailAddress || "Teammate"]));
 }
 
 /** A failed answer throws, so it is never cached. */

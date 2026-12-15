@@ -14,6 +14,8 @@
     "check:effects": "tsx scripts/check-effects.ts",
     "check:formats": "tsx scripts/check-formats.ts",
     "check:jobs": "tsx scripts/check-jobs.ts",
+    "check:credits": "tsx scripts/check-credits.ts",
+    "check:plans": "tsx scripts/check-plans.ts",
     "setup:cloudinary": "tsx scripts/setup-cloudinary.ts",
     "postinstall": "prisma skills sync || exit 0"
   },
