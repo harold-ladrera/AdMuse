@@ -32,13 +32,15 @@ function buildPrompt(prompt: string, variation: number): string {
     .join("\n");
 }
 
+/** The prompt was refused, or the fault is ours or the account's. */
+export type RefusedWhy = "refused" | "failed";
+
 /** Cloudinary answered and said no, so nothing was started. */
 export class StartRefused extends Error {
-  /** True when other words may help. False when the fault is ours or the account's. */
-  readonly promptRefused: boolean;
-  constructor(message: string) {
+  readonly why: RefusedWhy;
+  constructor(message: string, why?: RefusedWhy) {
     super(message);
-    this.promptRefused = isPromptRefusal(message);
+    this.why = why ?? (isPromptRefusal(message) ? "refused" : "failed");
   }
 }
 

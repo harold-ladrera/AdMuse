@@ -16,7 +16,7 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export const VARIATIONS = 2;
 const REPLY = `Here are ${VARIATIONS} takes on your ad.`;
 
-export type FailureCode = "provider_refused" | "provider_unavailable" | "timed_out";
+export type FailureCode = "provider_refused" | "provider_unavailable" | "not_found" | "timed_out";
 
 /** First day of this UTC month, such as "2026-12-01". */
 function currentPeriod(): string {

@@ -31,3 +31,18 @@ export function signedDownloadUrl(publicId: string, format: string, filename: st
     flags: `attachment:${filename}`,
   });
 }
+
+/** The stored file as it is, for Cloudinary's own upload to read. Never sent to the browser. */
+export function signedOriginalUrl(publicId: string, format: string): string {
+  return getCloudinary().sdk.url(publicId, { resource_type: "image", type: "authenticated", sign_url: true, format });
+}
+
+/** The full picture without compression, to compare two images. Read by the server only. */
+export function signedPixelsUrl(publicId: string): string {
+  return getCloudinary().sdk.url(publicId, {
+    resource_type: "image",
+    type: "authenticated",
+    sign_url: true,
+    transformation: [{ fetch_format: "bmp" }],
+  });
+}

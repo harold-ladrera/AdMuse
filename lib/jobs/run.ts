@@ -4,14 +4,19 @@
  * server stops, lib/jobs/recover.ts finishes the job.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { checkGeneration, collectResult, startGeneration, StartRefused } from "@/lib/cloudinary/generations";
-import { claimJob, completeJob, failJob, saveTaskId } from "@/lib/data/generations";
+import { checkGeneration, collectResult, startGeneration, StartRefused, type RefusedWhy } from "@/lib/cloudinary/generations";
+import { claimJob, completeJob, failJob, saveTaskId, type FailureCode } from "@/lib/data/generations";
 
 /** After this a job is given up. An image that comes later stays unseen. */
 export const DEADLINE_MS = 90_000;
 const CHECK_EVERY_MS = 2_000;
 /** Looking for an image uses the Admin API, which has an hourly limit. */
 const LOOK_EVERY_MS = 10_000;
+
+const FAILURE_CODES: Record<RefusedWhy, FailureCode> = {
+  refused: "provider_refused",
+  failed: "provider_unavailable",
+};
 
 /** Runs jobs side by side. One failing never stops the others. */
 export async function runJobs(userId: string, ids: string[]): Promise<void> {
@@ -36,7 +41,7 @@ async function runJob(userId: string, id: string): Promise<void> {
   } catch (error) {
     if (error instanceof StartRefused) {
       console.error(`Cloudinary refused generation ${id}.`, error.message);
-      await failJob(userId, id, "running", error.promptRefused ? "provider_refused" : "provider_unavailable");
+      await failJob(userId, id, "running", FAILURE_CODES[error.why]);
       return;
     }
     // It may have started. Never send it again, only look for its image.
