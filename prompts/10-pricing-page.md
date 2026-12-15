@@ -145,7 +145,7 @@ Different from the plan:
 - From 1280 px the cards are as tall as the intro and sit centered in the corners. Stretching them to fill the window left a large gap above the buttons.
 - The large `GlowStreak` went from 96 px to 48 px wide, because the first one filled the corner.
 
-One check failed: the keyboard focus ring doesn't show. This is an older bug in `focusRing` (`components/ui/cx.ts`) and affects every page. In Tailwind 4 `outline-none` also sets the outline style that `outline-2` uses. It needs its own approval, because it changes a shared component.
+One check failed: the keyboard focus ring doesn't show. This is an older bug in `focusRing` (`components/ui/cx.ts`) and affects every page. In Tailwind 4 `outline-none` also sets the outline style that `outline-2` uses. The user approved the fix, and it shipped separately right after.
 
 One prompt that would have produced this in one pass: "Build a public, prerendered /pricing from the design with Free, Pro and Team cards that get every number from lib/plans.ts, Coming soon on the paid buttons, ad-perfume.png as the photo, and no claims the app can't back."
 

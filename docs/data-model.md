@@ -107,7 +107,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 - Not a table. It is the Clerk team open in the session, or the user's own id for Personal. Chats, assets and jobs carry it as `workspaceId`.
 - Everyone in a team reads and continues its chats. A chat from any other workspace looks like one that doesn't exist, even to the person who made it.
 - `workspaceId` has no foreign key, because Clerk owns teams. A check requires it to start with `user_` or `org_`.
-- Usage, credits, idempotency keys and unsent uploads belong to the person, never to the team.
+- Usage, credits, idempotency keys and unsent uploads belong to the person, never to the team. Paid teams will change this for usage and credits (see UsagePeriod).
 
 ## User
 
@@ -152,6 +152,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 
 - One row per user per UTC month, added with the month's first job. No row means 0 used, so nothing needs resetting.
 - The limit isn't stored. Upgrading raises it at once and keeps `used`. After a downgrade, a user over the limit waits for next month.
+- Not built yet: ads made in a paid team use the team's shared 600 a month (plan 10). Billing needs a monthly row that belongs to a team, and a refund goes back to whoever paid, the team or the person.
 
 ## CreditEntry
 
