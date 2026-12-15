@@ -1,5 +1,5 @@
 /** Maps each job to its provider call. Only lib/jobs/ and the server actions import this. */
-import { applyEffect, cleanEffectText } from "@/lib/cloudinary/effects";
+import { applyEffect, cleanEffectText, extendToWide } from "@/lib/cloudinary/effects";
 import { startEdit, startGeneration } from "@/lib/cloudinary/generations";
 import type { ClaimedJob } from "@/lib/data/generations";
 import type { EditAction } from "./edits";
@@ -35,6 +35,7 @@ export async function startJob(generationId: string, job: ClaimedJob): Promise<s
       await applyEffect({ generationId, effect: action, source, prompt });
       return null;
     case "fill":
-      throw new Error("The 16 by 9 fill isn't built yet.");
+      await extendToWide({ generationId, source });
+      return null;
   }
 }

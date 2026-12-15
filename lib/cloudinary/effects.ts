@@ -4,14 +4,15 @@ import { RESULTS_FOLDER, resultPublicId, StartRefused } from "./generations";
 import { signedOriginalUrl, signedPixelsUrl } from "./urls";
 
 /**
- * Cloudinary's generative effects, for Background and Remove. Each call uploads
- * the source ad again with the effect applied before it is stored, so the
- * result is its own private image from the start. Only lib/actions/ calls these.
+ * Cloudinary's generative effects, for Background, Remove and the 16 by 9 fill.
+ * Each call uploads the source ad again with the effect applied before it is
+ * stored, so the result is its own private image from the start. Only
+ * lib/actions/ calls these.
  */
 const EFFECTS = {
-  background: (text: string) => `gen_background_replace:prompt_${text}`,
+  background: (text: string) => ({ effect: `gen_background_replace:prompt_${text}` }),
   // Without multiple_true it removes only one of "the flowers".
-  remove: (text: string) => `gen_remove:prompt_${text};multiple_true`,
+  remove: (text: string) => ({ effect: `gen_remove:prompt_${text};multiple_true` }),
 };
 
 export type Effect = keyof typeof EFFECTS;
@@ -48,21 +49,36 @@ function readError(error: unknown): unknown {
   return new StartRefused(`${code} ${message}`);
 }
 
-type EffectInput = {
-  generationId: string;
-  effect: Effect;
-  source: { publicId: string; format: string };
-  prompt: string;
-};
+type SourceFile = { publicId: string; format: string };
+type EffectInput = { generationId: string; effect: Effect; source: SourceFile; prompt: string };
+
+/** Changes an ad in the user's words. Fails as storeTransformed does. */
+export async function applyEffect({ generationId, effect, source, prompt }: EffectInput): Promise<void> {
+  const text = cleanEffectText(prompt);
+  if (!text) throw new StartRefused("The prompt has no words.", "refused");
+  await storeTransformed(generationId, source, EFFECTS[effect](text));
+}
+
+type FillInput = { generationId: string; source: SourceFile & { width: number; height: number } };
+
+/** Makes an ad 16 by 9. The ad itself isn't cropped or scaled: AI paints what is missing around it. */
+export async function extendToWide({ generationId, source }: FillInput): Promise<void> {
+  const { width, height } = source;
+  const wide = width / height < 16 / 9;
+  await storeTransformed(generationId, source, {
+    crop: "pad",
+    background: "gen_fill",
+    width: wide ? Math.round((height * 16) / 9) : width,
+    height: wide ? height : Math.round((width * 9) / 16),
+  });
+}
 
 /**
  * Makes one image and waits for it. Never send the same job twice: it may bill
  * again. Throws StartRefused when Cloudinary said no, and any other error when
  * the image may still appear.
  */
-export async function applyEffect({ generationId, effect, source, prompt }: EffectInput): Promise<void> {
-  const text = cleanEffectText(prompt);
-  if (!text) throw new StartRefused("The prompt has no words.", "refused");
+async function storeTransformed(generationId: string, source: SourceFile, transformation: object): Promise<void> {
   // The SDK's types don't know asset_folder here.
   const options = {
     resource_type: "image",
@@ -71,7 +87,7 @@ export async function applyEffect({ generationId, effect, source, prompt }: Effe
     asset_folder: RESULTS_FOLDER,
     overwrite: false,
     format: "png",
-    transformation: [{ effect: EFFECTS[effect](text) }],
+    transformation: [transformation],
     // Over our own limit, so ours decides.
     timeout: EFFECT_TIMEOUT_MS + 5_000,
   } as const;
