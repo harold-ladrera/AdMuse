@@ -1,6 +1,6 @@
 # 10 · Pricing page
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -102,11 +102,11 @@ Defaults:
 
 ## Steps
 
-- [ ] 1. Extend `lib/plans.ts`. (check: typecheck passes and `getUsage` is unchanged)
-- [ ] 2. Add the `Card` and `GlowStreak` variants. (check: `/design-system` looks the same)
-- [ ] 3. Build the page, its cards and the header. (check: `/pricing` answers 200 signed out)
-- [ ] 4. Compare with the design at 1440 and 390 px, and look at 768 and 1024 px. Fix the differences.
-- [ ] 5. Lint, typecheck, build and `check:auth`. Then close out.
+- [x] 1. Extend `lib/plans.ts`. (check: typecheck passes and `getUsage` is unchanged)
+- [x] 2. Add the `Card` and `GlowStreak` variants. (check: `/design-system` looks the same)
+- [x] 3. Build the page, its cards and the header. (check: `/pricing` answers 200 signed out)
+- [x] 4. Compare with the design at 1440 and 390 px, and look at 768 and 1024 px. Fix the differences.
+- [x] 5. Lint, typecheck, build and `check:auth`. Then close out.
 
 ## Files
 
@@ -138,8 +138,17 @@ Defaults:
 
 ## Result
 
-Filled at close-out.
+Shipped as planned. `/pricing` is public and prerendered, and only the header and Free's button wait for the session. Changing Pro to 201 generations in `lib/plans.ts` changed the page with no other edit. With the database unreachable, the three plans and the account menu still show, without the credits pill.
+
+Different from the plan:
+
+- From 1280 px the cards are as tall as the intro and sit centered in the corners. Stretching them to fill the window left a large gap above the buttons.
+- The large `GlowStreak` went from 96 px to 48 px wide, because the first one filled the corner.
+
+One check failed: the keyboard focus ring doesn't show. This is an older bug in `focusRing` (`components/ui/cx.ts`) and affects every page. In Tailwind 4 `outline-none` also sets the outline style that `outline-2` uses. It needs its own approval, because it changes a shared component.
+
+One prompt that would have produced this in one pass: "Build a public, prerendered /pricing from the design with Free, Pro and Team cards that get every number from lib/plans.ts, Coming soon on the paid buttons, ad-perfume.png as the photo, and no claims the app can't back."
 
 ## What we learned
 
-Filled at close-out.
+A price page is a promise, so it should read the same record that enforces it. Keeping the session in two small parts lets the rest of a public page be prebuilt, and it still works when the database doesn't.
