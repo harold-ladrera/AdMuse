@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { EmptyStudio } from "@/components/studio/empty-studio";
 import { WorkspaceSkeleton } from "@/components/studio/workspace-skeleton";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller } from "@/lib/auth";
+import { isTeam } from "@/lib/workspace";
 
 /** Seconds. Ads are made in after(), within the action's own request. */
 export const maxDuration = 120;
@@ -16,6 +17,7 @@ export default function NewChatPage() {
 }
 
 async function NewChat() {
-  await requireUserId();
-  return <EmptyStudio />;
+  const caller = await requireCaller();
+  // A new key after a switch, so a draft never follows the user into a team.
+  return <EmptyStudio key={caller.workspaceId} workspaceId={caller.workspaceId} inTeam={isTeam(caller)} />;
 }

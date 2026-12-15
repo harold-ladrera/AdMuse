@@ -34,6 +34,8 @@ export type VariationStatus = Variation["status"];
 export type Message = {
   id: string;
   role: "user" | "assistant";
+  /** Clerk user id of who wrote it. Null on replies. */
+  senderId: string | null;
   text: string;
   createdAt: string;
   /** The product photo sent with this message. */

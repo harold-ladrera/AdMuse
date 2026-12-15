@@ -4,6 +4,7 @@ import { Zap } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { startChat } from "@/app/studio/actions";
+import { WorkspaceName } from "@/components/account/workspace-name";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
 import { Tag } from "@/components/ui/tag";
@@ -30,8 +31,14 @@ const IDEAS = [
 
 const noop = () => {};
 
+type EmptyStudioProps = {
+  /** Where the chat will be saved. The server refuses it if the session has moved on. */
+  workspaceId: string;
+  inTeam: boolean;
+};
+
 /** /studio: a new chat. Product photo, number of variations and the prompt. */
-export function EmptyStudio() {
+export function EmptyStudio({ workspaceId, inTeam }: EmptyStudioProps) {
   const [count, setCount] = useState("2");
   const [prompt, setPrompt] = useState("");
   const { photo, error: photoError, pick, clear, retry } = usePhotoUpload();
@@ -68,7 +75,7 @@ export function EmptyStudio() {
     startSaving(async () => {
       saved.current = true;
       try {
-        const result = await startChat({ uploadId, prompt });
+        const result = await startChat({ workspaceId, uploadId, prompt });
         saved.current = false;
         setSaveError(result.error);
       } catch (error) {
@@ -95,6 +102,11 @@ export function EmptyStudio() {
               <p className="text-body text-ink-muted">
                 Upload a photo, describe the ad, and get 2 variations to choose from.
               </p>
+              {inTeam && (
+                <p className="text-body text-ink-muted">
+                  Everyone in <WorkspaceName /> can see this chat.
+                </p>
+              )}
             </div>
 
             <UploadBox

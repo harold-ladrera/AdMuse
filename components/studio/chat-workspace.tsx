@@ -1,9 +1,11 @@
 "use client";
 
 import { Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { editAd, retryVariation, selectAd, sendPrompt, type ActionResult } from "@/app/studio/actions";
+import { useTabReturn } from "@/components/account/use-tab-return";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
@@ -12,7 +14,7 @@ import { EDITS, type EditAction } from "@/lib/actions/edits";
 import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
 import { ChatToolbar } from "./chat-toolbar";
 import { Composer, PROMPT_MAX } from "./composer";
-import { Message } from "./message";
+import { Message, type Sender } from "./message";
 import { PhoneBar, type PhoneView } from "./phone-bar";
 import { PreviewPanel, type PreviewState, type Ratio } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
@@ -20,7 +22,8 @@ import { isLive, useLiveVariations } from "./use-live-variations";
 import { VariationStrip } from "./variation-strip";
 
 export type WorkspaceChat = Omit<ChatDetail, "messages"> & {
-  messages: Array<MessageData & { timeLabel: string }>;
+  /** sender: only in a team, on prompts. */
+  messages: Array<MessageData & { timeLabel: string; sender: Sender | null }>;
 };
 
 const EDIT_PLACEHOLDERS: Record<EditAction, string> = {
@@ -41,7 +44,11 @@ function previewState(variations: Variation[]): PreviewState {
  * One chat: the conversation and the preview. Holds the presentation state
  * the two share: the chosen variation, the size, and the phone view.
  */
-export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
+export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: boolean }) {
+  // Shows what teammates sent while this tab was away.
+  const router = useRouter();
+  useTabReturn(() => router.refresh(), inTeam);
+
   const messages = useLiveVariations(chat.messages);
   const allVariations = messages.flatMap((m) => m.variations);
   const firstDone = allVariations.find((v) => v.status === "succeeded")?.id ?? null;
@@ -177,6 +184,7 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                 <Message
                   key={message.id}
                   role={message.role}
+                  sender={message.sender}
                   text={message.text}
                   createdAt={message.createdAt}
                   timeLabel={message.timeLabel}

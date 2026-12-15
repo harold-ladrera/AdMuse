@@ -1,4 +1,4 @@
-import type { ClerkProvider, SignIn, UserButton } from "@clerk/nextjs";
+import type { ClerkProvider, OrganizationList, SignIn, UserButton } from "@clerk/nextjs";
 import type { ComponentProps } from "react";
 
 /**
@@ -126,6 +126,18 @@ export const accountRowAppearance = {
     userPreviewSecondaryIdentifier: "text-caption text-ink-muted",
   },
 } satisfies ComponentProps<typeof UserButton>["appearance"];
+
+/** The list of teams, laid flat in our sheet. */
+export const teamsListAppearance = {
+  elements: {
+    rootBox: "w-full",
+    cardBox: "w-full max-w-none rounded-none border-0 bg-transparent shadow-none",
+    card: "w-full rounded-none border-0 bg-transparent p-0 shadow-none",
+    // The sheet has its own title.
+    header: "hidden",
+    footer: "hidden",
+  },
+} satisfies ComponentProps<typeof OrganizationList>["appearance"];
 
 /** The account menu: just the avatar, in the top nav. */
 export const accountAvatarAppearance = {

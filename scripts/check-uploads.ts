@@ -14,11 +14,15 @@ import { getCloudinary } from "../lib/cloudinary/client";
 import { findUpload, signUpload, uploadPublicId, type SignedUpload } from "../lib/cloudinary/uploads";
 import { signedImageUrl } from "../lib/cloudinary/urls";
 import { startChatWithPhoto } from "../lib/data/chats";
+import { toCaller } from "../lib/workspace";
 import { db } from "../prisma/db";
 
 const run = randomUUID().slice(0, 8);
 const userA = `user_check_${run}_a`;
 const userB = `user_check_${run}_b`;
+const team = `org_check_${run}`;
+const personalA = toCaller(userA, null);
+const personalB = toCaller(userB, null);
 const { sdk, cloudName } = getCloudinary();
 const delivery = `https://res.cloudinary.com/${cloudName}/image`;
 
@@ -63,8 +67,8 @@ async function expectUploadRefused(what: string, file: Uint8Array, changes: Reco
   report(status >= 400 && status < 500 && !saved, what, String(status));
 }
 
-async function countChats(userId: string): Promise<number> {
-  return (await db.orm.public.Chat.where({ userId }).select("id").all()).length;
+async function countChats(workspaceId: string): Promise<number> {
+  return (await db.orm.public.Chat.where({ workspaceId }).select("id").all()).length;
 }
 
 async function check() {
@@ -106,8 +110,8 @@ async function check() {
 
   console.log("Saving a chat");
   const prompt = "check:uploads";
-  const stolen = await startChatWithPhoto(userB, { uploadId: uploadA.uploadId, prompt });
-  const missing = await startChatWithPhoto(userB, { uploadId: randomUUID(), prompt });
+  const stolen = await startChatWithPhoto(personalB, { uploadId: uploadA.uploadId, prompt });
+  const missing = await startChatWithPhoto(personalB, { uploadId: randomUUID(), prompt });
   report(
     !stolen.ok && stolen.reason === "photo" && JSON.stringify(stolen) === JSON.stringify(missing),
     "Another user's photo looks the same as a missing one",
@@ -118,8 +122,8 @@ async function check() {
   report(chatsB === 0 && !rowB, "Nothing is saved for that user", `${chatsB} chats`);
 
   const twice = await Promise.all([
-    startChatWithPhoto(userA, { uploadId: uploadA.uploadId, prompt }),
-    startChatWithPhoto(userA, { uploadId: uploadA.uploadId, prompt }),
+    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt }),
+    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt }),
   ]);
   const chatsA = await countChats(userA);
   report(
@@ -127,6 +131,17 @@ async function check() {
     "The same photo sent twice at once makes one chat",
     `${chatsA} chat`,
   );
+
+  console.log("Teams");
+  const moved = await startChatWithPhoto(toCaller(userA, team), { uploadId: uploadA.uploadId, prompt });
+  report(JSON.stringify(moved) === JSON.stringify(missing), "A photo used in Personal can't be used again in a team", JSON.stringify(moved));
+  const uploadT = signUpload(userA, randomUUID());
+  await post(uploadT, photo);
+  const taken = await startChatWithPhoto(toCaller(userB, team), { uploadId: uploadT.uploadId, prompt });
+  report(JSON.stringify(taken) === JSON.stringify(missing), "A teammate can't use your upload before you do", JSON.stringify(taken));
+  const inTeam = await startChatWithPhoto(toCaller(userA, team), { uploadId: uploadT.uploadId, prompt });
+  const counts = [await countChats(team), await countChats(userA), await countChats(userB)];
+  report(inTeam.ok && counts.join() === "1,1,0", "With a team open, the chat is saved in the team", `${counts[0]} in the team, ${counts[1]} in Personal`);
 
   console.log("Account settings (Cloudinary Console, Settings, Security)");
   const listed = await sdk.api.resources({ resource_type: "image", type: "upload", max_results: 1 });
@@ -146,8 +161,8 @@ const FETCHED = `https://res.cloudinary.com/demo/image/upload/sample.jpg?check=$
 
 /** Removes only what this run made. */
 async function cleanUp() {
+  for (const workspaceId of [userA, userB, team]) await db.orm.public.Chat.where({ workspaceId }).deleteAll();
   for (const id of [userA, userB]) {
-    await db.orm.public.Chat.where({ userId: id }).deleteAll();
     await db.orm.public.UsagePeriod.where({ userId: id }).deleteAll();
     await db.orm.public.User.where({ id }).deleteAll();
     await sdk.api.delete_resources_by_prefix(`users/${id}/`, { resource_type: "image", type: "authenticated", invalidate: true });

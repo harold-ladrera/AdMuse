@@ -1,7 +1,7 @@
 /**
- * The studio's data reads. Every function takes the caller's userId and
- * returns only that user's rows: a chat that is missing, deleted or someone
- * else's always comes back as null.
+ * The studio's data reads. Chats are read by the workspace open in
+ * the caller's session, and usage by user. A chat that is missing, deleted or
+ * in any other workspace always comes back as null.
  *
  * Each one starts with `await io()`, which waits for the request. Prisma makes
  * a random id for every query, and Next.js refuses that while prerendering.
@@ -10,6 +10,7 @@ import { io } from "next/cache";
 import { signedDownloadUrl, signedImageUrl } from "@/lib/cloudinary/urls";
 import { shorten } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
+import type { WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
 import type { ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
 
@@ -54,8 +55,8 @@ type JobRow = {
 type Version = { number: number; from: { id: string; version: number } | null };
 
 /** Each finished ad's version number and parent, by Generation id. */
-async function findVersions(userId: string, chatId: string): Promise<Map<string, Version>> {
-  const ads = await db.orm.public.Asset.where({ userId, chatId, kind: "generated" })
+async function findVersions(workspaceId: WorkspaceId, chatId: string): Promise<Map<string, Version>> {
+  const ads = await db.orm.public.Asset.where({ workspaceId, chatId, kind: "generated" })
     .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
     .select("id", "generationId", "parentId")
     .all();
@@ -98,11 +99,14 @@ function toVariation(job: JobRow, { refundedIds, versions }: Context): Variation
   }
 }
 
-/** Which failed jobs the ledger refunded. Jobs made before billing were never charged. */
-async function findRefunded(userId: string, jobs: JobRow[]): Promise<Set<string>> {
+/**
+ * Which failed jobs the ledger refunded. Jobs made before billing were never charged.
+ * The caller has checked the jobs' workspace: teammates' entries have different users.
+ */
+async function findRefunded(jobs: JobRow[]): Promise<Set<string>> {
   const failedIds = jobs.filter((job) => job.status === "failed").map((job) => job.id);
   if (failedIds.length === 0) return new Set();
-  const refunds = await db.orm.public.CreditEntry.where({ userId, reason: "refund" })
+  const refunds = await db.orm.public.CreditEntry.where({ reason: "refund" })
     .where((entry) => entry.generationId.in(failedIds))
     .select("generationId")
     .all();
@@ -125,14 +129,14 @@ type LiveJob = { id: string; status: "queued" | "running"; since: Date };
 
 /**
  * One reply's tiles, and its jobs that haven't ended with the time each began
- * waiting or running. Null when the message isn't the user's.
+ * waiting or running. Null when the message isn't in this workspace.
  */
 export async function getMessageVariations(
-  userId: string,
+  workspaceId: WorkspaceId,
   messageId: string,
 ): Promise<{ variations: Variation[]; liveJobs: LiveJob[] } | null> {
   await io();
-  const jobs = await db.orm.public.Generation.where({ messageId, userId })
+  const jobs = await db.orm.public.Generation.where({ messageId, workspaceId })
     .where((job) => job.chat.some((chat) => chat.deletedAt.isNull()))
     .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
     .select("id", "chatId", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
@@ -145,14 +149,14 @@ export async function getMessageVariations(
       : [],
   );
   // After the jobs, so every job that was done by then has its version.
-  const [refundedIds, versions] = await Promise.all([findRefunded(userId, jobs), findVersions(userId, jobs[0].chatId)]);
+  const [refundedIds, versions] = await Promise.all([findRefunded(jobs), findVersions(workspaceId, jobs[0].chatId)]);
   return { variations: toVariations(jobs, { refundedIds, versions }), liveJobs };
 }
 
-/** The user's chats, newest first. */
-export async function listChats(userId: string): Promise<ChatSummary[]> {
+/** The workspace's chats, newest first. */
+export async function listChats(workspaceId: WorkspaceId): Promise<ChatSummary[]> {
   await io();
-  const chats = await db.orm.public.Chat.where({ userId })
+  const chats = await db.orm.public.Chat.where({ workspaceId })
     .where((chat) => chat.deletedAt.isNull())
     .orderBy((chat) => chat.updatedAt.desc())
     .select("id", "title", "updatedAt")
@@ -177,16 +181,16 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
   });
 }
 
-/** One chat with its messages, or null when it isn't the user's. `chatId` must be a UUID. */
-export async function getChat(userId: string, chatId: string): Promise<ChatDetail | null> {
+/** One chat with its messages, or null when it isn't in this workspace. `chatId` must be a UUID. */
+export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise<ChatDetail | null> {
   await io();
-  const chat = await db.orm.public.Chat.where({ id: chatId, userId })
+  const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId })
     .where((c) => c.deletedAt.isNull())
     .select("id", "title", "updatedAt", "selectedAssetId")
     .include("messages", (message) =>
       message
         .orderBy((m) => m.position.asc())
-        .select("id", "role", "text", "createdAt")
+        .select("id", "role", "senderId", "text", "createdAt")
         .include("photo", (photo) => photo.select("publicId", "width", "height"))
         .include("generations", (job) =>
           job
@@ -200,7 +204,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
   if (!chat) return null;
 
   const jobs = chat.messages.flatMap((message) => message.generations);
-  const [refundedIds, versions] = await Promise.all([findRefunded(userId, jobs), findVersions(userId, chat.id)]);
+  const [refundedIds, versions] = await Promise.all([findRefunded(jobs), findVersions(workspaceId, chat.id)]);
   const selected = jobs.find((job) => job.results.some((asset) => asset.id === chat.selectedAssetId));
   const photo = chat.messages.find((message) => message.photo)?.photo;
 
@@ -213,6 +217,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
     messages: chat.messages.map((message) => ({
       id: message.id,
       role: message.role,
+      senderId: message.senderId,
       text: message.text,
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
@@ -223,7 +228,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
   };
 }
 
-/** Generations used and left this UTC month. No row yet means none used. */
+/** Generations the user has used and has left this UTC month, wherever they made them. No row yet means none used. */
 export async function getUsage(userId: string): Promise<Usage> {
   await io();
   const periodStart = `${new Date().toISOString().slice(0, 7)}-01`;

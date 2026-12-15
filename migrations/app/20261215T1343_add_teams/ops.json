@@ -1,0 +1,952 @@
+[
+  {
+    "id": "renameColumn.Chat.userId",
+    "label": "Rename column \"Chat\".\"userId\" to \"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"Chat\""
+        }
+      },
+      {
+        "description": "ensure column \"workspaceId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"Chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"userId\" to \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"Chat\" RENAME COLUMN \"userId\" TO \"workspaceId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"Chat\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"Chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.public.Chat.Chat_id_userId_key.rename",
+    "label": "Rename unique constraint \"Chat_id_userId_key\" to \"Chat_id_workspaceId_key\" on \"Chat\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Chat_id_workspaceId_key",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Chat_id_userId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_id_userId_key",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Chat_id_userId_key\" on \"Chat\""
+        }
+      },
+      {
+        "description": "ensure constraint \"Chat_id_workspaceId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_id_workspaceId_key",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Chat_id_workspaceId_key\" on \"Chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename unique constraint \"Chat_id_userId_key\" to \"Chat_id_workspaceId_key\"",
+        "sql": "ALTER TABLE \"public\".\"Chat\" RENAME CONSTRAINT \"Chat_id_userId_key\" TO \"Chat_id_workspaceId_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Chat_id_workspaceId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_id_workspaceId_key",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Chat_id_workspaceId_key\" on \"Chat\""
+        }
+      },
+      {
+        "description": "verify constraint \"Chat_id_userId_key\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_id_userId_key",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Chat_id_userId_key\" on \"Chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "renameColumn.Asset.userId",
+    "label": "Rename column \"Asset\".\"userId\" to \"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"Asset\""
+        }
+      },
+      {
+        "description": "ensure column \"workspaceId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"userId\" to \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" RENAME COLUMN \"userId\" TO \"workspaceId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"Asset\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.public.Asset.Asset_chatId_userId_fkey.rename",
+    "label": "Rename foreign key \"Asset_chatId_userId_fkey\" to \"Asset_chatId_workspaceId_fkey\" on \"Asset\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Asset_chatId_workspaceId_fkey",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Asset_chatId_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_chatId_userId_fkey",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Asset_chatId_userId_fkey\" on \"Asset\""
+        }
+      },
+      {
+        "description": "ensure constraint \"Asset_chatId_workspaceId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_chatId_workspaceId_fkey",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Asset_chatId_workspaceId_fkey\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename foreign key \"Asset_chatId_userId_fkey\" to \"Asset_chatId_workspaceId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" RENAME CONSTRAINT \"Asset_chatId_userId_fkey\" TO \"Asset_chatId_workspaceId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Asset_chatId_workspaceId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_chatId_workspaceId_fkey",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Asset_chatId_workspaceId_fkey\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify constraint \"Asset_chatId_userId_fkey\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_chatId_userId_fkey",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Asset_chatId_userId_fkey\" on \"Asset\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.Chat.Chat_userId_fkey",
+    "label": "Drop constraint \"Chat_userId_fkey\" on \"Chat\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Chat_userId_fkey",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Chat_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_userId_fkey",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Chat_userId_fkey\" on \"Chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Chat_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Chat\" DROP CONSTRAINT \"Chat_userId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Chat_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Chat_userId_fkey",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Chat_userId_fkey\" on \"Chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.Generation.Generation_chatId_userId_fkey",
+    "label": "Drop constraint \"Generation_chatId_userId_fkey\" on \"Generation\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Generation_chatId_userId_fkey",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Generation_chatId_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_chatId_userId_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Generation_chatId_userId_fkey\" on \"Generation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Generation_chatId_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\" DROP CONSTRAINT \"Generation_chatId_userId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Generation_chatId_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_chatId_userId_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Generation_chatId_userId_fkey\" on \"Generation\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.Chat.chat_list_a3bc8456",
+    "label": "Drop index \"chat_list_a3bc8456\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "chat_list_a3bc8456",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"chat_list_a3bc8456\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_list_a3bc8456\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"chat_list_a3bc8456\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"chat_list_a3bc8456\"",
+        "sql": "DROP INDEX \"public\".\"chat_list_a3bc8456\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"chat_list_a3bc8456\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_list_a3bc8456\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"chat_list_a3bc8456\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Message.senderId",
+    "label": "Add column \"senderId\" to \"Message\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "senderId",
+        "table": "Message"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"senderId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "senderId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"senderId\" on \"Message\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"senderId\"",
+        "sql": "ALTER TABLE \"public\".\"Message\" ADD COLUMN \"senderId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"senderId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "senderId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"senderId\" on \"Message\""
+        }
+      },
+      {
+        "description": "verify column \"senderId\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "senderId",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Generation.workspaceId",
+    "label": "Add column \"workspaceId\" to \"Generation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"workspaceId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Generation",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"Generation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\" ADD COLUMN \"workspaceId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Generation",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"Generation\""
+        }
+      },
+      {
+        "description": "verify column \"workspaceId\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Generation",
+          "workspaceId",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-Generation-workspaceId",
+    "label": "Data transform: backfill-Generation-workspaceId",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-Generation-workspaceId has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Generation\" WHERE \"Generation\".\"workspaceId\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-Generation-workspaceId",
+        "sql": "UPDATE \"public\".\"Generation\" SET \"workspaceId\" = \"Generation\".\"userId\" WHERE \"Generation\".\"workspaceId\" IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-Generation-workspaceId resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Generation\" WHERE \"Generation\".\"workspaceId\" IS NULL LIMIT 1) AS ok",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "Generation",
+            "column": "workspaceId",
+            "reason": "backfillMissedRows"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-Message-senderId",
+    "label": "Data transform: backfill-Message-senderId",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-Message-senderId has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Message\" WHERE (\"Message\".\"role\" = $1 AND \"Message\".\"senderId\" IS NULL) LIMIT 1) AS ok",
+        "params": [
+          "user"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-Message-senderId",
+        "sql": "\n          UPDATE \"public\".\"Message\" AS m SET \"senderId\" = c.\"workspaceId\"\n          FROM \"public\".\"Chat\" AS c\n          WHERE c.\"id\" = m.\"chatId\" AND m.\"role\" = 'user' AND m.\"senderId\" IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-Message-senderId resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Message\" WHERE (\"Message\".\"role\" = $1 AND \"Message\".\"senderId\" IS NULL) LIMIT 1) AS ok",
+        "params": [
+          "user"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Generation.workspaceId",
+    "label": "Set NOT NULL on \"Generation\".\"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Generation",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"Generation\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"workspaceId\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Generation\" WHERE \"workspaceId\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "Generation",
+            "column": "workspaceId",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\" ALTER COLUMN \"workspaceId\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Generation",
+          "workspaceId",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Chat.chat_workspace_e85dfdfb",
+    "label": "Add check constraint \"chat_workspace_e85dfdfb\" on \"Chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "chat_workspace_e85dfdfb",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"chat_workspace_e85dfdfb\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "chat_workspace_e85dfdfb",
+          "public",
+          "\"public\".\"Chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"chat_workspace_e85dfdfb\" on \"Chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"chat_workspace_e85dfdfb\"",
+        "sql": "ALTER TABLE \"public\".\"Chat\" ADD CONSTRAINT \"chat_workspace_e85dfdfb\" CHECK (starts_with(\"workspaceId\", 'user_') OR starts_with(\"workspaceId\", 'org_'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"chat_workspace_e85dfdfb\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "chat_workspace_e85dfdfb",
+          "public",
+          "\"public\".\"Chat\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Message.message_sender_a015c1a7",
+    "label": "Add check constraint \"message_sender_a015c1a7\" on \"Message\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "message_sender_a015c1a7",
+        "table": "Message"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"message_sender_a015c1a7\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "message_sender_a015c1a7",
+          "public",
+          "\"public\".\"Message\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"message_sender_a015c1a7\" on \"Message\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"message_sender_a015c1a7\"",
+        "sql": "ALTER TABLE \"public\".\"Message\" ADD CONSTRAINT \"message_sender_a015c1a7\" CHECK ((\"role\" = 'user') = (\"senderId\" IS NOT NULL))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"message_sender_a015c1a7\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "message_sender_a015c1a7",
+          "public",
+          "\"public\".\"Message\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Chat.chat_list_990f6c1e",
+    "label": "Create index \"chat_list_990f6c1e\" on \"Chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "chat_list_990f6c1e",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"chat_list_990f6c1e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_list_990f6c1e\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"chat_list_990f6c1e\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"chat_list_990f6c1e\"",
+        "sql": "CREATE INDEX \"chat_list_990f6c1e\" ON \"public\".\"Chat\" (\"workspaceId\", \"updatedAt\" DESC) WHERE (\"deletedAt\" IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"chat_list_990f6c1e\" exists on \"Chat\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"chat_list_990f6c1e\"",
+          "i",
+          "I",
+          "\"public\".\"Chat\"",
+          "btree"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Generation.Generation_chatId_workspaceId_fkey",
+    "label": "Add foreign key \"Generation_chatId_workspaceId_fkey\" on \"Generation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Generation_chatId_workspaceId_fkey",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Generation_chatId_workspaceId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_chatId_workspaceId_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Generation_chatId_workspaceId_fkey\" on \"Generation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Generation_chatId_workspaceId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\"\nADD CONSTRAINT \"Generation_chatId_workspaceId_fkey\"\nFOREIGN KEY (\"chatId\", \"workspaceId\")\nREFERENCES \"public\".\"Chat\" (\"id\", \"workspaceId\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Generation_chatId_workspaceId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Generation_chatId_workspaceId_fkey",
+          "public",
+          "\"public\".\"Generation\"",
+          "f",
+          "[\"chatId\",\"workspaceId\"]",
+          "\"public\".\"Chat\"",
+          "[\"id\",\"workspaceId\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Message.Message_senderId_fkey",
+    "label": "Add foreign key \"Message_senderId_fkey\" on \"Message\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Message_senderId_fkey",
+        "table": "Message"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Message_senderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Message_senderId_fkey",
+          "public",
+          "\"public\".\"Message\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Message_senderId_fkey\" on \"Message\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Message_senderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Message\"\nADD CONSTRAINT \"Message_senderId_fkey\"\nFOREIGN KEY (\"senderId\")\nREFERENCES \"public\".\"User\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Message_senderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Message_senderId_fkey",
+          "public",
+          "\"public\".\"Message\"",
+          "f",
+          "[\"senderId\"]",
+          "\"public\".\"User\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

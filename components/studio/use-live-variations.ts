@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { useTabReturn } from "@/components/account/use-tab-return";
 import type { Message, Variation } from "@/lib/data/studio-types";
 
 const EVERY_MS = 2_000;
@@ -31,6 +32,8 @@ export const isLive = (variation: Variation) => variation.status === "queued" ||
 /**
  * The messages with their tiles kept up to date: while any tile of a message
  * is waiting or generating, it asks the server about that message every 2 s.
+ * A message the server won't show is asked about again when the user returns:
+ * while another tab has another team open, this tab's chats are not found.
  */
 export function useLiveVariations<M extends Message>(messages: M[]): M[] {
   const [fresh, setFresh] = useState<Record<string, Variation[]>>({});
@@ -44,10 +47,18 @@ export function useLiveVariations<M extends Message>(messages: M[]): M[] {
   const current = seen === messages ? messages.map((m) => (fresh[m.id] ? { ...m, variations: fresh[m.id] } : m)) : messages;
   const liveIds = current.filter((m) => m.variations.some(isLive)).map((m) => m.id).join();
 
+  const askAgain = useRef(() => {});
+  useTabReturn(() => askAgain.current(), liveIds !== "");
+
   useEffect(() => {
     if (!liveIds) return;
     const controller = new AbortController();
     const timers = new Set<ReturnType<typeof setTimeout>>();
+    const refused = new Set<string>();
+    askAgain.current = () => {
+      for (const id of refused) later(id, 0);
+      refused.clear();
+    };
 
     function later(id: string, ms: number) {
       const timer = setTimeout(() => {
@@ -62,8 +73,11 @@ export function useLiveVariations<M extends Message>(messages: M[]): M[] {
         const response = await fetch(`/api/messages/${id}/variations`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
         });
-        // Signed out (proxy.ts redirects to sign in), or the chat was deleted elsewhere. Asking again won't help.
-        if (response.redirected || response.status === 401 || response.status === 404) return;
+        // Signed out (proxy.ts redirects to sign in), deleted, or another team is open in the focused tab.
+        if (response.redirected || response.status === 401 || response.status === 404) {
+          refused.add(id);
+          return;
+        }
         if (!response.ok) throw new Error(`Status ${response.status}`);
         const { variations } = answerSchema.parse(await response.json());
         if (controller.signal.aborted) return;
@@ -77,6 +91,7 @@ export function useLiveVariations<M extends Message>(messages: M[]): M[] {
     for (const id of liveIds.split(",")) later(id, EVERY_MS);
     return () => {
       controller.abort();
+      askAgain.current = () => {};
       for (const timer of timers) clearTimeout(timer);
     };
     // `messages` restarts it, so an answer from before a retry can't overwrite the retry.

@@ -2,8 +2,8 @@
 //
 // Server actions and route handlers are public endpoints: proxy.ts may not
 // cover them, so each one must check the session itself. This fails if any
-// of them doesn't call requireUserId() (or a requireUserId… variant, such as
-// a 401 one for route handlers) as its first statement.
+// of them doesn't call requireUserId() or requireCaller() (or a variant, such
+// as a 401 one for route handlers) as its first statement.
 //
 // It checks:
 //   - every exported function in a file that starts with "use server"
@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOTS = ["app", "lib", "components"];
-const GUARD = /^(const|let)\s+\w+\s*=\s*await\s+requireUserId\w*\(\)|^await\s+requireUserId\w*\(\)/;
+const GUARD = /^((const|let)\s+(\w+|\{[\w\s,]+\})\s*=\s*)?await\s+require(UserId|Caller)\w*\(\)/;
 
 function* sourceFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -81,14 +81,14 @@ for (const root of ROOTS) {
       const open = entry.open ?? bodyStart(source, entry.at);
       const statement = open === -1 ? "" : firstStatement(source, open);
       if (!GUARD.test(statement)) {
-        problems.push(`${name}: ${entry.label} starts with "${statement.slice(0, 60)}", not requireUserId()`);
+        problems.push(`${name}: ${entry.label} starts with "${statement.slice(0, 60)}", not requireUserId() or requireCaller()`);
       }
     }
   }
 }
 
 if (problems.length > 0) {
-  console.error(`check:auth failed. Every server action and route handler must start with requireUserId():\n`);
+  console.error(`check:auth failed. Every server action and route handler must start with requireUserId() or requireCaller():\n`);
   for (const problem of problems) console.error(`  ✗ ${problem}`);
   process.exit(1);
 }

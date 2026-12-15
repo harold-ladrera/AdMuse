@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { EDIT_ACTIONS, EDITS, type EditAction } from "@/lib/actions/edits";
 import { isUsablePrompt } from "@/lib/actions/start";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller, requireUserId } from "@/lib/auth";
 import { signUpload, type SignedUpload } from "@/lib/cloudinary/uploads";
 import { startChatWithPhoto } from "@/lib/data/chats";
 import { chooseAd, queueEdit, retryFailedJob, sendPromptToChat } from "@/lib/data/generations";
@@ -28,20 +28,29 @@ const promptSchema = z
   .transform((text) => text.replaceAll("\0", "").trim())
   .pipe(z.string().min(1).max(500));
 
-const newChatSchema = z.object({ uploadId: z.uuid(), prompt: promptSchema });
+const newChatSchema = z.object({ workspaceId: z.string(), uploadId: z.uuid(), prompt: promptSchema });
 
 type StartChatError = { error: string };
 
 /**
  * Generate on a new chat: confirms the photo, saves the chat, starts its ads and opens it.
+ * `workspaceId` is where the page was opened. It is only compared with the session, so a tab
+ * left on Personal can't put a chat in a team.
  * Returns only when something went wrong.
  */
-export async function startChat(input: { uploadId: string; prompt: string }): Promise<StartChatError> {
-  const userId = await requireUserId();
+export async function startChat(input: {
+  workspaceId: string;
+  uploadId: string;
+  prompt: string;
+}): Promise<StartChatError> {
+  const caller = await requireCaller();
   const parsed = newChatSchema.safeParse(input);
   if (!parsed.success) return { error: "Add a photo and describe the ad in up to 500 characters." };
+  if (parsed.data.workspaceId !== caller.workspaceId) {
+    return { error: "You switched teams in another tab. Check where you are and try again." };
+  }
 
-  const result = await startChatWithPhoto(userId, parsed.data);
+  const result = await startChatWithPhoto(caller, parsed.data);
   if (!result.ok) {
     return {
       error:
@@ -52,7 +61,7 @@ export async function startChat(input: { uploadId: string; prompt: string }): Pr
   }
 
   // Runs after the answer is sent, so the user sees the waiting tiles at once.
-  after(() => runJobs(userId, result.jobIds));
+  after(() => runJobs(caller.workspaceId, result.jobIds));
   // The new chat has to show in the layout's chat list.
   refresh();
   redirect(`/studio/${result.chatId}`);
@@ -64,18 +73,18 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 
 /** Send in an existing chat: makes new ads from its product photo. The same requestId again changes nothing. */
 export async function sendPrompt(input: { chatId: string; requestId: string; prompt: string }): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = sendSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Describe the ad in up to 500 characters." };
 
-  const result = await sendPromptToChat(userId, parsed.data);
+  const result = await sendPromptToChat(caller, parsed.data);
   if (!result.ok) {
     return {
       ok: false,
       error: result.reason === "busy" ? "Wait for your ads to finish first." : "This chat doesn't exist.",
     };
   }
-  after(() => runJobs(userId, result.jobIds));
+  after(() => runJobs(caller.workspaceId, result.jobIds));
   refresh();
   return { ok: true };
 }
@@ -96,7 +105,7 @@ export async function editAd(input: {
   action: EditAction;
   prompt: string;
 }): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = editSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Describe the change in a few words." };
   const { action, prompt } = parsed.data;
@@ -105,14 +114,14 @@ export async function editAd(input: {
   }
   if (!isUsablePrompt(action, prompt)) return { ok: false, error: "Describe it with words." };
 
-  const result = await queueEdit(userId, parsed.data);
+  const result = await queueEdit(caller, parsed.data);
   if (!result.ok) {
     return {
       ok: false,
       error: result.reason === "busy" ? "Wait for your ads to finish first." : "This ad doesn't exist.",
     };
   }
-  after(() => runJobs(userId, result.jobIds));
+  after(() => runJobs(caller.workspaceId, result.jobIds));
   refresh();
   return { ok: true };
 }
@@ -121,9 +130,9 @@ const selectSchema = z.object({ chatId: z.uuid(), adId: z.uuid() });
 
 /** Saves which ad the chat opens on. */
 export async function selectAd(input: { chatId: string; adId: string }): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = selectSchema.safeParse(input);
-  const chosen = parsed.success && (await chooseAd(userId, parsed.data.chatId, parsed.data.adId));
+  const chosen = parsed.success && (await chooseAd(caller.workspaceId, parsed.data.chatId, parsed.data.adId));
   return chosen ? { ok: true } : { ok: false, error: "This ad doesn't exist." };
 }
 
@@ -131,12 +140,12 @@ const retrySchema = z.object({ generationId: z.uuid() });
 
 /** Try again on a failed ad. Clicking twice starts one attempt. */
 export async function retryVariation(input: { generationId: string }): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = retrySchema.safeParse(input);
-  const result = parsed.success ? await retryFailedJob(userId, parsed.data.generationId) : null;
+  const result = parsed.success ? await retryFailedJob(caller, parsed.data.generationId) : null;
   if (!result) return { ok: false, error: "This ad can't be tried again." };
 
-  after(() => runJobs(userId, result.jobIds));
+  after(() => runJobs(caller.workspaceId, result.jobIds));
   refresh();
   return { ok: true };
 }

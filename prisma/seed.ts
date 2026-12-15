@@ -194,12 +194,12 @@ async function uploadSample({ name, publicId }: SamplePhoto): Promise<UploadedPh
 
 /** Points sample rows from before uploads existed at their real file. Returns how many it changed. */
 async function moveOldSamples(userId: string): Promise<number> {
-  const rows = await db.orm.public.Asset.where({ userId }).select("id", "publicId").all();
+  const rows = await db.orm.public.Asset.where({ workspaceId: userId }).select("id", "publicId").all();
   const old = new Set(rows.filter((row) => row.publicId.startsWith("samples/")).map((row) => row.id));
   const samples = samplePhotos(userId).filter((sample) => old.has(sample.assetId));
   for (const sample of samples) {
     const uploaded = await uploadSample(sample);
-    await db.orm.public.Asset.where({ id: sample.assetId, userId }).update(uploaded);
+    await db.orm.public.Asset.where({ id: sample.assetId, workspaceId: userId }).update(uploaded);
   }
   return samples.length;
 }
@@ -229,8 +229,8 @@ async function seed(userId: string): Promise<boolean> {
       const chatId = sampleId(userId, chat.key);
       const photoId = sampleId(userId, `${chat.key}/photo`);
       const createdAt = new Date(chat.messages[0].at);
-      await Chat.create({ id: chatId, userId, title: chat.title, createdAt, updatedAt: new Date(chat.messages.at(-1)!.at) });
-      await Asset.create({ id: photoId, userId, chatId, kind: "upload", createdAt, ...photoColumns(photoId) });
+      await Chat.create({ id: chatId, workspaceId: userId, title: chat.title, createdAt, updatedAt: new Date(chat.messages.at(-1)!.at) });
+      await Asset.create({ id: photoId, workspaceId: userId, chatId, kind: "upload", createdAt, ...photoColumns(photoId) });
 
       let selectedAssetId: string | null = null;
       let prompt = "";
@@ -243,6 +243,7 @@ async function seed(userId: string): Promise<boolean> {
           chatId,
           position: index + 1,
           role: message.role,
+          senderId: message.role === "user" ? userId : null,
           text: message.text,
           photoAssetId: index === 0 ? photoId : null,
           createdAt: sentAt,
@@ -256,6 +257,7 @@ async function seed(userId: string): Promise<boolean> {
           const jobCreatedAt = new Date(sentAt.getTime() + jobIndex);
           await Generation.create({
             id: generationId,
+            workspaceId: userId,
             userId,
             chatId,
             messageId,
@@ -280,12 +282,12 @@ async function seed(userId: string): Promise<boolean> {
 
           if (job.ad) {
             const adId = sampleId(userId, `${name}/ad`);
-            await Asset.create({ id: adId, userId, chatId, kind: "generated", generationId, createdAt: jobCreatedAt, ...photoColumns(adId) });
+            await Asset.create({ id: adId, workspaceId: userId, chatId, kind: "generated", generationId, createdAt: jobCreatedAt, ...photoColumns(adId) });
             selectedAssetId ??= adId;
           }
         }
       }
-      await Chat.where({ id: chatId, userId }).update({ selectedAssetId });
+      await Chat.where({ id: chatId, workspaceId: userId }).update({ selectedAssetId });
     }
     return true;
   });

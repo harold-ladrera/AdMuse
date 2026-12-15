@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e6267779ae021ff3ffcb615f75ed04945ac7d89d5637fb59cefe3f1e3ee193a9'>;
+  StorageHashBase<'6d0afcf26069873fb548520bb9b28105892295d7c05a2bac9b6be82baa6711c6'>;
 export type ExecutionHash =
   ExecutionHashBase<'c3d05dda84d0e93692e5a1a7fabd42b1197cad30fa380c587fc8fc4a8b06d399'>;
 export type ProfileHash =
@@ -390,8 +390,8 @@ export namespace Models {
     kind: FieldOutputTypes['public']['Asset']['kind'];
     parentId: FieldOutputTypes['public']['Asset']['parentId'];
     publicId: FieldOutputTypes['public']['Asset']['publicId'];
-    userId: FieldOutputTypes['public']['Asset']['userId'];
     width: FieldOutputTypes['public']['Asset']['width'];
+    workspaceId: FieldOutputTypes['public']['Asset']['workspaceId'];
     chat: public_Chat;
     generation: public_Generation | null;
     parent: public_Asset | null;
@@ -406,13 +406,12 @@ export namespace Models {
     selectedAssetId: FieldOutputTypes['public']['Chat']['selectedAssetId'];
     title: FieldOutputTypes['public']['Chat']['title'];
     updatedAt: FieldOutputTypes['public']['Chat']['updatedAt'];
-    userId: FieldOutputTypes['public']['Chat']['userId'];
+    workspaceId: FieldOutputTypes['public']['Chat']['workspaceId'];
     assets: public_Asset[];
     generations: public_Generation[];
     messages: public_Message[];
     selectedAsset: public_Asset | null;
-    user: public_User;
-    readonly [RelationKeys]?: 'assets' | 'generations' | 'messages' | 'selectedAsset' | 'user';
+    readonly [RelationKeys]?: 'assets' | 'generations' | 'messages' | 'selectedAsset';
   };
   export type public_CreditEntry = {
     amount: FieldOutputTypes['public']['CreditEntry']['amount'];
@@ -443,6 +442,7 @@ export namespace Models {
     startedAt: FieldOutputTypes['public']['Generation']['startedAt'];
     status: FieldOutputTypes['public']['Generation']['status'];
     userId: FieldOutputTypes['public']['Generation']['userId'];
+    workspaceId: FieldOutputTypes['public']['Generation']['workspaceId'];
     chat: public_Chat;
     message: public_Message;
     period: public_UsagePeriod;
@@ -458,11 +458,13 @@ export namespace Models {
     photoAssetId: FieldOutputTypes['public']['Message']['photoAssetId'];
     position: FieldOutputTypes['public']['Message']['position'];
     role: FieldOutputTypes['public']['Message']['role'];
+    senderId: FieldOutputTypes['public']['Message']['senderId'];
     text: FieldOutputTypes['public']['Message']['text'];
     chat: public_Chat;
     generations: public_Generation[];
     photo: public_Asset | null;
-    readonly [RelationKeys]?: 'chat' | 'generations' | 'photo';
+    sender: public_User | null;
+    readonly [RelationKeys]?: 'chat' | 'generations' | 'photo' | 'sender';
   };
   export type public_UsagePeriod = {
     periodStart: FieldOutputTypes['public']['UsagePeriod']['periodStart'];
@@ -475,9 +477,9 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['User']['createdAt'];
     deletedAt: FieldOutputTypes['public']['User']['deletedAt'];
     id: FieldOutputTypes['public']['User']['id'];
-    chats: public_Chat[];
+    messages: public_Message[];
     periods: public_UsagePeriod[];
-    readonly [RelationKeys]?: 'chats' | 'periods';
+    readonly [RelationKeys]?: 'messages' | 'periods';
   };
 }
 
@@ -593,15 +595,15 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly userId: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
                 readonly width: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly workspaceId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
@@ -626,12 +628,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Asset';
-                    readonly columns: readonly ['chatId', 'userId'];
+                    readonly columns: readonly ['chatId', 'workspaceId'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Chat';
-                    readonly columns: readonly ['id', 'userId'];
+                    readonly columns: readonly ['id', 'workspaceId'];
                   };
                 },
                 {
@@ -703,7 +705,7 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
-                readonly userId: {
+                readonly workspaceId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -711,7 +713,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['id', 'userId'] }];
+              uniques: readonly [{ readonly columns: readonly ['id', 'workspaceId'] }];
               indexes: readonly [
                 {
                   readonly name: 'chat_deleted_e6b91f63';
@@ -721,9 +723,9 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
-                  readonly name: 'chat_list_a3bc8456';
+                  readonly name: 'chat_list_990f6c1e';
                   readonly prefix: 'chat_list';
-                  readonly expression: '"userId", "updatedAt" DESC';
+                  readonly expression: '"workspaceId", "updatedAt" DESC';
                   readonly where: '"deletedAt" IS NULL';
                   readonly unique: false;
                 },
@@ -739,18 +741,6 @@ type ContractBase = Omit<
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Asset';
                     readonly columns: readonly ['id', 'chatId'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Chat';
-                    readonly columns: readonly ['userId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'User';
-                    readonly columns: readonly ['id'];
                   };
                 },
               ];
@@ -935,6 +925,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly workspaceId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [
@@ -970,12 +966,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Generation';
-                    readonly columns: readonly ['chatId', 'userId'];
+                    readonly columns: readonly ['chatId', 'workspaceId'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Chat';
-                    readonly columns: readonly ['id', 'userId'];
+                    readonly columns: readonly ['id', 'workspaceId'];
                   };
                 },
                 {
@@ -1068,6 +1064,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly senderId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly text: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1104,6 +1106,18 @@ type ContractBase = Omit<
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Asset';
                     readonly columns: readonly ['id', 'chatId'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Message';
+                    readonly columns: readonly ['senderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
                   };
                 },
               ];
@@ -1292,13 +1306,13 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly userId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly width: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly workspaceId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
             readonly relations: {
@@ -1307,8 +1321,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['chatId', 'userId'];
-                  readonly targetFields: readonly ['id', 'userId'];
+                  readonly localFields: readonly ['chatId', 'workspaceId'];
+                  readonly targetFields: readonly ['id', 'workspaceId'];
                 };
               };
               readonly generation: {
@@ -1375,8 +1389,8 @@ type ContractBase = Omit<
                 readonly kind: { readonly column: 'kind' };
                 readonly parentId: { readonly column: 'parentId' };
                 readonly publicId: { readonly column: 'publicId' };
-                readonly userId: { readonly column: 'userId' };
                 readonly width: { readonly column: 'width' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1418,7 +1432,7 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
-              readonly userId: {
+              readonly workspaceId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -1431,8 +1445,8 @@ type ContractBase = Omit<
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
-                  readonly localFields: readonly ['id', 'userId'];
-                  readonly targetFields: readonly ['chatId', 'userId'];
+                  readonly localFields: readonly ['id', 'workspaceId'];
+                  readonly targetFields: readonly ['chatId', 'workspaceId'];
                 };
               };
               readonly generations: {
@@ -1442,8 +1456,8 @@ type ContractBase = Omit<
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
-                  readonly localFields: readonly ['id', 'userId'];
-                  readonly targetFields: readonly ['chatId', 'userId'];
+                  readonly localFields: readonly ['id', 'workspaceId'];
+                  readonly targetFields: readonly ['chatId', 'workspaceId'];
                 };
               };
               readonly messages: {
@@ -1469,15 +1483,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id', 'chatId'];
                 };
               };
-              readonly user: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['userId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
             };
             readonly storage: {
               readonly table: 'Chat';
@@ -1489,7 +1494,7 @@ type ContractBase = Omit<
                 readonly selectedAssetId: { readonly column: 'selectedAssetId' };
                 readonly title: { readonly column: 'title' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
-                readonly userId: { readonly column: 'userId' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1638,6 +1643,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly workspaceId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
             };
             readonly relations: {
               readonly chat: {
@@ -1645,8 +1654,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['chatId', 'userId'];
-                  readonly targetFields: readonly ['id', 'userId'];
+                  readonly localFields: readonly ['chatId', 'workspaceId'];
+                  readonly targetFields: readonly ['id', 'workspaceId'];
                 };
               };
               readonly message: {
@@ -1730,6 +1739,7 @@ type ContractBase = Omit<
                 readonly startedAt: { readonly column: 'startedAt' };
                 readonly status: { readonly column: 'status' };
                 readonly userId: { readonly column: 'userId' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1761,6 +1771,10 @@ type ContractBase = Omit<
               };
               readonly role: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly senderId: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly text: {
@@ -1801,6 +1815,15 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id', 'chatId'];
                 };
               };
+              readonly sender: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['senderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
             };
             readonly storage: {
               readonly table: 'Message';
@@ -1812,6 +1835,7 @@ type ContractBase = Omit<
                 readonly photoAssetId: { readonly column: 'photoAssetId' };
                 readonly position: { readonly column: 'position' };
                 readonly role: { readonly column: 'role' };
+                readonly senderId: { readonly column: 'senderId' };
                 readonly text: { readonly column: 'text' };
               };
             };
@@ -1876,12 +1900,15 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
-              readonly chats: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Chat' };
+              readonly messages: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Message';
+                };
                 readonly cardinality: '1:N';
                 readonly on: {
                   readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['userId'];
+                  readonly targetFields: readonly ['senderId'];
                 };
               };
               readonly periods: {

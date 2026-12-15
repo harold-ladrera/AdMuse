@@ -51,29 +51,30 @@ model User {
   id        String        @id
   createdAt DateTime      @default(now())
   deletedAt DateTime?
-  chats     Chat[]
+  messages  Message[]
   periods   UsagePeriod[]
 }
 
 model Chat {
   id              Uuid         @id @onCreate(uuid(7))
-  userId          String
+  // Who owns it: a Clerk organization id, or a user id for their Personal chats.
+  workspaceId     String
   title           String
   selectedAssetId Uuid?
   createdAt       DateTime     @default(now())
   // Last message, not last edit, so it has no @onUpdate.
   updatedAt       DateTime     @default(now())
   deletedAt       DateTime?
-  user            User         @relation(fields: [userId], references: [id], onDelete: NoAction, index: false)
   selectedAsset   Asset?       @relation("SelectedAd", fields: [selectedAssetId, id], references: [id, chatId], onDelete: NoAction, index: false)
   messages        Message[]
   assets          Asset[]      @relation("ChatAssets")
   generations     Generation[]
 
-  @@unique([id, userId])
+  @@unique([id, workspaceId])
   // Newest first. Prisma has no sort option for index fields, so this is an expression.
-  @@index(expression: sql`"userId", "updatedAt" DESC`, where: sql`"deletedAt" IS NULL`, name: "chat_list")
+  @@index(expression: sql`"workspaceId", "updatedAt" DESC`, where: sql`"deletedAt" IS NULL`, name: "chat_list")
   @@index([deletedAt], where: sql`"deletedAt" IS NOT NULL`, name: "chat_deleted")
+  @@check(expression: sql`starts_with("workspaceId", 'user_') OR starts_with("workspaceId", 'org_')`, name: "chat_workspace")
 }
 
 model Message {
@@ -82,20 +83,24 @@ model Message {
   position     Int
   role         MessageRole
   text         String
+  // Who wrote a user message. Empty on replies.
+  senderId     String?
   photoAssetId Uuid?
   createdAt    DateTime     @default(now())
   chat         Chat         @relation(fields: [chatId], references: [id], onDelete: Cascade, index: false)
+  sender       User?        @relation(fields: [senderId], references: [id], onDelete: NoAction, index: false)
   photo        Asset?       @relation("MessagePhoto", fields: [photoAssetId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
   generations  Generation[]
 
   @@unique([chatId, position])
   @@unique([id, chatId])
   @@check(expression: sql`"role" <> 'user' OR char_length("text") BETWEEN 1 AND 500`, name: "message_user_text_length")
+  @@check(expression: sql`("role" = 'user') = ("senderId" IS NOT NULL)`, name: "message_sender")
 }
 
 model Asset {
   id                Uuid              @id @onCreate(uuid(7))
-  userId            String
+  workspaceId       String
   chatId            Uuid
   kind              AssetKind
   generationId      Uuid?
@@ -109,7 +114,7 @@ model Asset {
   headline          String?
   headlinePosition  HeadlinePosition?
   createdAt         DateTime          @default(now())
-  chat              Chat              @relation("ChatAssets", fields: [chatId, userId], references: [id, userId], onDelete: Cascade, index: false)
+  chat              Chat              @relation("ChatAssets", fields: [chatId, workspaceId], references: [id, workspaceId], onDelete: Cascade, index: false)
   generation        Generation?       @relation("Result", fields: [generationId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
   versions          Asset[]           @relation("Versions")
   sourceOf          Generation[]      @relation("Source")
@@ -125,6 +130,8 @@ model Asset {
 
 model Generation {
   id             Uuid             @id @onCreate(uuid(7))
+  workspaceId    String
+  // Who asked for it. Their month pays, also in a team.
   userId         String
   chatId         Uuid
   messageId      Uuid
@@ -141,7 +148,7 @@ model Generation {
   createdAt      DateTime         @default(now())
   startedAt      DateTime?
   finishedAt     DateTime?
-  chat           Chat             @relation(fields: [chatId, userId], references: [id, userId], onDelete: Cascade, index: false)
+  chat           Chat             @relation(fields: [chatId, workspaceId], references: [id, workspaceId], onDelete: Cascade, index: false)
   message        Message          @relation(fields: [messageId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
   source         Asset            @relation("Source", fields: [sourceAssetId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
   // At most one, because Asset.generationId is unique.

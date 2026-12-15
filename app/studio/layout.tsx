@@ -4,9 +4,10 @@ import { AccountButton } from "@/components/account/account-button";
 import { TopNav } from "@/components/ui/top-nav";
 import { ChatList, ChatListSkeleton } from "@/components/studio/chat-list";
 import { StudioShell } from "@/components/studio/studio-shell";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller, requireUserId } from "@/lib/auth";
 import { getUsage, listChats } from "@/lib/data/studio";
 import { formatChatDate } from "@/lib/format";
+import { isTeam } from "@/lib/workspace";
 
 export const metadata: Metadata = {
   title: "Studio · AdMuse",
@@ -38,9 +39,14 @@ async function StudioHeader() {
 }
 
 async function RecentChats() {
-  const userId = await requireUserId();
-  const chats = await listChats(userId);
-  // requireUserId read the request (auth()), so reading the clock is per request.
+  const caller = await requireCaller();
+  const chats = await listChats(caller.workspaceId);
+  // requireCaller read the request (auth()), so reading the clock is per request.
   const now = new Date();
-  return <ChatList chats={chats.map((chat) => ({ ...chat, timeLabel: formatChatDate(chat.updatedAt, now) }))} />;
+  return (
+    <ChatList
+      inTeam={isTeam(caller)}
+      chats={chats.map((chat) => ({ ...chat, timeLabel: formatChatDate(chat.updatedAt, now) }))}
+    />
+  );
 }

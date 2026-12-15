@@ -8,6 +8,7 @@ import { startJob } from "@/lib/actions/start";
 import { isSameImage } from "@/lib/cloudinary/effects";
 import { checkGeneration, collectResult, StartRefused, type RefusedWhy } from "@/lib/cloudinary/generations";
 import { claimJob, completeJob, failJob, findRemoveSource, saveTaskId, type FailureCode } from "@/lib/data/generations";
+import type { WorkspaceId } from "@/lib/workspace";
 
 /** After this a job is given up. An image that comes later stays unseen. */
 export const DEADLINE_MS = 90_000;
@@ -21,10 +22,10 @@ const FAILURE_CODES: Record<RefusedWhy, FailureCode> = {
 };
 
 /** Runs jobs side by side. One failing never stops the others. */
-export async function runJobs(userId: string, ids: string[]): Promise<void> {
+export async function runJobs(workspaceId: WorkspaceId, ids: string[]): Promise<void> {
   await Promise.all(
     ids.map((id) =>
-      runJob(userId, id).catch((error: unknown) => {
+      runJob(workspaceId, id).catch((error: unknown) => {
         // The job stays as it is, and recovery ends it.
         console.error(`Generation ${id} stopped early.`, error);
       }),
@@ -32,8 +33,8 @@ export async function runJobs(userId: string, ids: string[]): Promise<void> {
   );
 }
 
-async function runJob(userId: string, id: string): Promise<void> {
-  const job = await claimJob(userId, id);
+async function runJob(workspaceId: WorkspaceId, id: string): Promise<void> {
+  const job = await claimJob(workspaceId, id);
   if (!job) return;
   const deadline = Date.now() + DEADLINE_MS;
 
@@ -41,17 +42,17 @@ async function runJob(userId: string, id: string): Promise<void> {
   try {
     taskId = await startJob(id, job);
     // An effect answers when its image is stored. If this look fails, the loop looks again.
-    if (!taskId && (await finishWithImage(userId, id))) return;
+    if (!taskId && (await finishWithImage(workspaceId, id))) return;
   } catch (error) {
     if (error instanceof StartRefused) {
       console.error(`Cloudinary refused generation ${id}.`, error.message);
-      await failJob(userId, id, "running", FAILURE_CODES[error.why]);
+      await failJob(workspaceId, id, "running", FAILURE_CODES[error.why]);
       return;
     }
     // It may have started or even be done. Never send it again, only look for its image.
     console.error(`Generation ${id} gave no clear answer.`, error);
   }
-  if (taskId) await saveTaskId(userId, id, taskId);
+  if (taskId) await saveTaskId(workspaceId, id, taskId);
 
   while (Date.now() < deadline) {
     await sleep(taskId ? CHECK_EVERY_MS : LOOK_EVERY_MS);
@@ -61,23 +62,23 @@ async function runJob(userId: string, id: string): Promise<void> {
         if (task.state === "working") continue;
         if (task.state === "failed") {
           console.error(`Generation ${id} failed: ${task.why}.`, task.detail);
-          await failJob(userId, id, "running", task.why === "refused" ? "provider_refused" : "provider_unavailable");
+          await failJob(workspaceId, id, "running", task.why === "refused" ? "provider_refused" : "provider_unavailable");
           return;
         }
       }
-      if (await finishWithImage(userId, id)) return;
+      if (await finishWithImage(workspaceId, id)) return;
     } catch (error) {
       // Checking and collecting are safe to repeat.
       console.warn(`Couldn't check generation ${id}, trying again.`, error);
     }
   }
   // One last look, then give up.
-  if (!(await finishWithImage(userId, id))) await failJob(userId, id, "running", "timed_out");
+  if (!(await finishWithImage(workspaceId, id))) await failJob(workspaceId, id, "running", "timed_out");
 }
 
 /** True when Remove gave the ad back as it was. When we can't compare, the image counts as changed. */
-async function removedNothing(userId: string, id: string, resultPublicId: string): Promise<boolean> {
-  const sourcePublicId = await findRemoveSource(userId, id);
+async function removedNothing(workspaceId: WorkspaceId, id: string, resultPublicId: string): Promise<boolean> {
+  const sourcePublicId = await findRemoveSource(workspaceId, id);
   if (!sourcePublicId) return false;
   return isSameImage(sourcePublicId, resultPublicId).catch((error: unknown) => {
     console.warn(`Couldn't compare generation ${id} with its source.`, error);
@@ -86,10 +87,10 @@ async function removedNothing(userId: string, id: string, resultPublicId: string
 }
 
 /** Ends the job if Cloudinary has its image: saved as a version, or failed when Remove found nothing. */
-export async function finishWithImage(userId: string, id: string): Promise<boolean> {
+export async function finishWithImage(workspaceId: WorkspaceId, id: string): Promise<boolean> {
   const image = await collectResult(id);
   if (!image) return false;
-  if (await removedNothing(userId, id, image.publicId)) await failJob(userId, id, "running", "not_found");
-  else await completeJob(userId, id, image);
+  if (await removedNothing(workspaceId, id, image.publicId)) await failJob(workspaceId, id, "running", "not_found");
+  else await completeJob(workspaceId, id, image);
   return true;
 }

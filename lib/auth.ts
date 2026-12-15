@@ -1,23 +1,32 @@
 import { auth } from "@clerk/nextjs/server";
+import { toCaller, type Caller } from "@/lib/workspace";
 
 /**
- * The real identity check. Call it on the first line of every page, layout
+ * The real identity checks. Call one on the first line of every page, layout
  * and server action: proxy.ts only redirects early, and server actions are
  * public endpoints it can't be trusted to cover. `npm run check:auth`
  * enforces this for server actions and route handlers.
  *
- * Signed out, it redirects to sign in (and back here afterwards). It reads
+ * Signed out, they redirect to sign in (and back here afterwards). They read
  * the request, so callers render per request inside their Suspense boundary.
  *
- * Route handlers use requireUserIdOrNull() instead.
+ * Anything about chats uses requireCaller(), because chats belong to the
+ * workspace open in the session. The organization comes from Clerk's signed
+ * token, never from the browser's input.
  */
-export async function requireUserId(): Promise<string> {
-  const { userId, redirectToSignIn } = await auth();
+export async function requireCaller(): Promise<Caller> {
+  const { userId, orgId, redirectToSignIn } = await auth();
   if (!userId) return redirectToSignIn();
-  return userId;
+  return toCaller(userId, orgId);
+}
+
+/** For what belongs to the person alone: their uploads and their monthly usage. */
+export async function requireUserId(): Promise<string> {
+  return (await requireCaller()).userId;
 }
 
 /** The same check for route handlers, which answer 401 when this is null instead of redirecting. */
-export async function requireUserIdOrNull(): Promise<string | null> {
-  return (await auth()).userId;
+export async function requireCallerOrNull(): Promise<Caller | null> {
+  const { userId, orgId } = await auth();
+  return userId ? toCaller(userId, orgId) : null;
 }
