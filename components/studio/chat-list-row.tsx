@@ -2,18 +2,22 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { Ellipsis } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
 import { cx, focusRing } from "@/components/ui/cx";
-import { IconButton } from "@/components/ui/icon-button";
 import { MediaFrame } from "@/components/ui/media-frame";
+import { RowMenu } from "@/components/ui/row-menu";
 import type { ChatSummary } from "@/lib/data/studio-types";
+import { DeleteChatDialog } from "./delete-chat-dialog";
 
 type ChatListRowProps = {
   chat: ChatSummary & { timeLabel: string };
+  inTeam: boolean;
 };
 
 /** One chat in the list. The open chat is highlighted in mint. */
-export function ChatListRow({ chat }: ChatListRowProps) {
+export function ChatListRow({ chat, inTeam }: ChatListRowProps) {
+  const [deleting, setDeleting] = useState(false);
   // Inside app/studio/layout, the segment is the open chat's id.
   const active = useSelectedLayoutSegment() === chat.id;
 
@@ -48,14 +52,18 @@ export function ChatListRow({ chat }: ChatListRowProps) {
             </time>
           </span>
         </Link>
-        <IconButton
-          icon={Ellipsis}
-          label={`More for ${chat.title} (rename and delete arrive with the database)`}
-          appearance="bare"
-          size="sm"
-          disabled
+        <RowMenu
+          label={`More for ${chat.title}`}
+          items={[{ label: "Delete chat", icon: Trash2, onSelect: () => setDeleting(true) }]}
         />
       </div>
+      <DeleteChatDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        chat={chat}
+        isOpenChat={active}
+        inTeam={inTeam}
+      />
     </li>
   );
 }

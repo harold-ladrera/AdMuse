@@ -24,6 +24,16 @@ export function formatChatDate(iso: string, now: Date) {
   return sameDay ? timeFormat.format(date) : dayFormat.format(date);
 }
 
+/** "Jan 15, 2027" */
+export function formatDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(date);
+}
+
+/** "Dec 2026" */
+export function formatMonth(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
 /** The first day of the next UTC month, such as "January 1". */
 export function formatNextMonth(now: Date): string {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));

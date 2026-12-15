@@ -3,7 +3,7 @@ import { LoaderCircle, type LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cx, focusRing, pressable } from "./cx";
 
-export type ButtonVariant = "primary" | "action" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "action" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "lg" | "md" | "sm";
 
 const variants: Record<ButtonVariant, string> = {
@@ -13,6 +13,8 @@ const variants: Record<ButtonVariant, string> = {
   action: "bg-yellow text-ink hover:bg-yellow-strong hover:shadow-glow-yellow",
   secondary: "border border-ink bg-surface text-ink hover:bg-mint-soft",
   ghost: "bg-mint text-ink hover:bg-teal/50",
+  // Confirms a delete. The button that only opens the question stays secondary.
+  danger: "bg-danger text-cream hover:bg-danger/90",
 };
 
 const sizes: Record<ButtonSize, string> = {

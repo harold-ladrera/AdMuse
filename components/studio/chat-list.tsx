@@ -50,7 +50,7 @@ export function ChatList({ chats, inTeam, hasHidden }: ChatListProps) {
       ) : (
         <ul className="-mx-2 flex flex-col divide-y divide-line-soft">
           {chats.map((chat) => (
-            <ChatListRow key={chat.id} chat={chat} />
+            <ChatListRow key={chat.id} chat={chat} inTeam={inTeam} />
           ))}
         </ul>
       )}

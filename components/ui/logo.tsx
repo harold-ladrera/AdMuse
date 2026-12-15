@@ -3,11 +3,13 @@ import { cx } from "./cx";
 type LogoProps = {
   /** Show the "AdMuse" wordmark next to the mark. */
   withWordmark?: boolean;
+  /** current: the color of the text around it, such as on a photo. */
+  tone?: "brand" | "current";
   className?: string;
 };
 
 /** Placeholder redraw of the AdMuse mark: a dot and two leaves, in teal. */
-export function Logo({ withWordmark = true, className }: LogoProps) {
+export function Logo({ withWordmark = true, tone = "brand", className }: LogoProps) {
   return (
     <span className={cx("inline-flex items-center gap-4", className)}>
       <svg
@@ -15,7 +17,7 @@ export function Logo({ withWordmark = true, className }: LogoProps) {
         aria-hidden={withWordmark}
         aria-label={withWordmark ? undefined : "AdMuse"}
         role={withWordmark ? undefined : "img"}
-        className="h-8 w-17 shrink-0 text-teal-strong"
+        className={cx("h-8 w-17 shrink-0", tone === "brand" && "text-teal-strong")}
         fill="currentColor"
       >
         <circle cx="7" cy="9" r="7" />

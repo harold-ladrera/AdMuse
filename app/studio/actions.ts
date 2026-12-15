@@ -8,6 +8,7 @@ import { z } from "zod";
 import { EDIT_ACTIONS, EDITS, type EditAction } from "@/lib/actions/edits";
 import { isUsablePrompt } from "@/lib/actions/start";
 import { requireCaller, requireMember, requireUserId } from "@/lib/auth";
+import { AFTER_AUTH_URL } from "@/lib/auth-routes";
 import { signUpload, type SignedUpload } from "@/lib/cloudinary/uploads";
 import { startChatWithPhoto } from "@/lib/data/chats";
 import { deleteChat, isAccountDeleting } from "@/lib/data/deletes";
@@ -203,16 +204,18 @@ export async function extendAd(input: { chatId: string; requestId: string; adId:
 
 const retrySchema = z.object({ generationId: z.uuid() });
 
-const deleteSchema = z.object({ chatId: z.uuid() });
+const deleteSchema = z.object({ chatId: z.uuid(), isOpenChat: z.boolean() });
 
 /** Hides a chat for everyone in the workspace. `npm run clean:chats` erases its files later. */
-export async function removeChat(input: { chatId: string }): Promise<ActionResult> {
+export async function removeChat(input: { chatId: string; isOpenChat: boolean }): Promise<ActionResult> {
   const caller = await requireCaller();
   const parsed = deleteSchema.safeParse(input);
   const deleted = parsed.success && (await deleteChat(caller.workspaceId, parsed.data.chatId));
   // Also when it was already gone, so a list that still shows it catches up.
   refresh();
-  return deleted ? { ok: true } : { ok: false, error: "This chat doesn't exist." };
+  if (!deleted) return { ok: false, error: "This chat doesn't exist." };
+  if (parsed.data.isOpenChat) redirect(AFTER_AUTH_URL);
+  return { ok: true };
 }
 
 /** Try again on a failed ad. Clicking twice starts one attempt. */

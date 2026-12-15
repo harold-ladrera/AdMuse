@@ -1,9 +1,9 @@
 "use client";
 
 import { UNSAFE_PortalProvider as PortalProvider, useClerk, useOrganization, UserButton } from "@clerk/nextjs";
-import { Settings, Users } from "lucide-react";
+import { Settings, User, Users } from "lucide-react";
 import { useRef, useState } from "react";
-import { AFTER_AUTH_URL } from "@/lib/auth-routes";
+import { AFTER_AUTH_URL, PROFILE_URL } from "@/lib/auth-routes";
 import { accountAvatarAppearance, accountRowAppearance } from "@/lib/clerk-appearance";
 import { TeamsSheet } from "./teams-sheet";
 import { useHydrated } from "./use-hydrated";
@@ -15,7 +15,7 @@ type AccountButtonProps = {
 
 /**
  * The account menu: Clerk's own, with Manage account and Sign out, plus our
- * two team items. Clerk owns identity and teams, so names, emails, members and
+ * profile page and two team items. Clerk owns identity and teams, so names, emails, members and
  * invitations come from Clerk and are never copied. Sign out lands on /sign-in
  * (afterSignOutUrl on the provider).
  */
@@ -38,6 +38,11 @@ export function AccountButton({ variant }: AccountButtonProps) {
           appearance={variant === "row" ? accountRowAppearance : accountAvatarAppearance}
         >
           <UserButton.MenuItems>
+            <UserButton.Link
+              label="Profile"
+              href={PROFILE_URL}
+              labelIcon={<User aria-hidden strokeWidth={1.75} className="size-4" />}
+            />
             <UserButton.Action
               label="Switch or create a team"
               labelIcon={<Users aria-hidden strokeWidth={1.75} className="size-4" />}

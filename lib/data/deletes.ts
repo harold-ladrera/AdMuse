@@ -2,6 +2,7 @@
  * Deleting chats and accounts. Rows are the only list of files, so callers
  * delete the files first and the rows after.
  */
+import { io } from "next/cache";
 import { resultFiles, type StoredFile } from "@/lib/cloudinary/erase";
 import type { StaleJob } from "@/lib/jobs/recover";
 import type { WorkspaceId } from "@/lib/workspace";
@@ -79,6 +80,8 @@ export async function markAccountDeleting(userId: string): Promise<void> {
 }
 
 export async function isAccountDeleting(userId: string): Promise<boolean> {
+  // The profile page reads this while rendering. See lib/data/studio.ts.
+  await io();
   const user = await db.orm.public.User.where({ id: userId }).select("deletedAt").first();
   return Boolean(user?.deletedAt);
 }
