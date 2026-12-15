@@ -23,7 +23,7 @@ export function StudioShell({ chatList, children }: StudioShellProps) {
   return (
     <OpenChatsContext value={() => setOpen(true)}>
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[308fr_1081fr]">
-        <div className="hidden min-h-0 xl:flex">
+        <div className="hidden min-h-0 min-w-0 xl:flex">
           <StudioPanel aria-label="Chats" className="flex-1">
             {chatList}
           </StudioPanel>

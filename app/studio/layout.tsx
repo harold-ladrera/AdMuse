@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function StudioLayout({ children }: LayoutProps<"/studio">) {
   return (
-    <div className="mx-auto flex w-full max-w-362 flex-1 flex-col gap-4 p-4 sm:px-6 xl:h-dvh xl:gap-8 xl:py-5">
+    <div className="mx-auto flex w-full max-w-362 flex-1 flex-col gap-4 p-4 sm:px-6 xl:h-dvh xl:flex-none xl:gap-8 xl:py-5">
       <Suspense fallback={<TopNav active="studio" credits={null} account={<AccountButton variant="avatar" />} />}>
         <StudioHeader />
       </Suspense>

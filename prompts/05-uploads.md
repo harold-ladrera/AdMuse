@@ -102,8 +102,8 @@ Existing components and tokens only. No new tokens.
 - [x] 2. If step 1 disproves either point, stop and ask before going on. (check: the results are written here) Both hold: signed resized URLs give 200 and unsigned ones 401, and changing or dropping `type` gives 401 Invalid Signature.
 - [x] 3. `lib/data/chats.ts` (save the chat) and `app/studio/actions.ts` (`createUpload`, `startChat`). (check: `npm run check:auth` counts 2 actions)
 - [x] 4. `scripts/check-uploads.ts` and `npm run check:uploads`. (check: every line under Verification passes)
-- [ ] 5. The upload box, Generate and the error states. (check: upload and save in the browser as the Clerk test user)
-- [ ] 6. Signed URLs in `lib/data/studio.ts`, `unoptimized` images, the download URL, and the photo under the message. (check: every studio image comes from `/image/authenticated/s--…`)
+- [x] 5. The upload box, Generate and the error states. (check: upload and save in the browser as the Clerk test user)
+- [x] 6. Signed URLs in `lib/data/studio.ts`, `unoptimized` images, the download URL, and the photo under the message. (check: every studio image comes from `/image/authenticated/s--…`)
 - [x] 7. Change the seed to upload the sample files first, then save rows, and to update rows that still have placeholder ids. Run it on the user's account. (check: 0 rows with `samples/` ids, and all five chats look the same)
 - [ ] 8. Run everything under Verification, then close out.
 
@@ -141,8 +141,21 @@ Existing components and tokens only. No new tokens.
 
 ## Result
 
-Filled at close-out.
+Shipped as planned: upload on pick, the check at Generate, signed URLs everywhere in the studio, and `npm run check:uploads`.
+
+How the build differed from the plan, and why:
+
+- The sample chats hold 12 photos, not about 17.
+- A chosen photo's local URL is freed when it is replaced, not in an effect. Next.js keeps New chat mounted while hidden, so the old way broke the photo after visiting another page. For the same reason the form empties itself once its chat is saved.
+- Two layout fixes in existing code: a long chat title stretched the chat list, and on desktop the studio grew past the screen instead of scrolling inside its panels.
+- The upload row puts its buttons under the file name on phones, because they overlapped.
+
+Verified on the real account and database: 19 of 20 lines of `check:uploads` pass. The last one, strict transformations, needs the setting in the Cloudinary Console. In the browser, as the Clerk test user: wrong type, over 10 MB, a fake PNG, no network, cancel, retry, a made up upload id, and a double click on Generate, which made one chat. All 36 image URLs of the sample chats are signed and load. The API secret is in none of the browser files. Test data was removed.
+
+Not verified: signing in as the user's own account (its data was checked through the data layer), and the "couldn't check your photo" message with Cloudinary down.
+
+One prompt that would have produced this in one pass: "Build plan 05 with `type` signed as a form field, `asset_folder` next to `public_id`, `unoptimized` images, and a form that resets when its page is hidden."
 
 ## What we learned
 
-Filled at close-out.
+Let the browser carry the bytes, but never let it describe them. The server signs where the file goes, then asks Cloudinary what arrived, and builds the path from the session, so there is no way to even name another user's photo. A setting is only a claim: the script showed which protection was really on.

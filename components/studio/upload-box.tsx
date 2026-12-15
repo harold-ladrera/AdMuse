@@ -59,35 +59,43 @@ export function UploadBox({ photo, error, onPick, onRemove, onRetry, inputRef, d
       {photo ? (
         <div className="flex items-center gap-4 rounded-lg border border-line-soft bg-surface p-3">
           <MediaFrame src={photo.previewUrl} alt="Your product photo" sizes="96px" className="size-24 shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="truncate text-body font-medium text-ink">{photo.file.name}</p>
-            <p role="status" className="flex flex-wrap items-center gap-x-2 font-mono text-caption text-ink-muted">
-              {formatSize(photo.file.size)} · {STATUS_TEXT[photo.status]}
-              {photo.status === "uploading" && (
-                <LoaderCircle aria-hidden className="size-4 animate-spin text-teal-strong motion-reduce:animate-none" />
+          {/* On phones the buttons go under the name. */}
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="truncate text-body font-medium text-ink">{photo.file.name}</p>
+              <p role="status" className="flex flex-wrap items-center gap-x-2 font-mono text-caption text-ink-muted">
+                {formatSize(photo.file.size)} · {STATUS_TEXT[photo.status]}
+                {photo.status === "uploading" && (
+                  <LoaderCircle
+                    aria-hidden
+                    className="size-4 animate-spin text-teal-strong motion-reduce:animate-none"
+                  />
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+              {photo.status === "failed" && photo.canRetry && (
+                <Button variant="secondary" size="sm" onClick={onRetry}>
+                  Try again
+                </Button>
               )}
-            </p>
-            {photo.status === "failed" && photo.canRetry && (
-              <Button variant="secondary" size="sm" className="self-start" onClick={onRetry}>
-                Try again
-              </Button>
-            )}
+              <label
+                htmlFor={inputId}
+                className={buttonClasses({
+                  variant: "secondary",
+                  size: "sm",
+                  className: cx(
+                    "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-teal-strong",
+                    disabled && "pointer-events-none opacity-50",
+                  ),
+                })}
+              >
+                Replace
+                {input}
+              </label>
+              <IconButton icon={Trash2} label="Remove photo" size="sm" disabled={disabled} onClick={onRemove} />
+            </div>
           </div>
-          <label
-            htmlFor={inputId}
-            className={buttonClasses({
-              variant: "secondary",
-              size: "sm",
-              className: cx(
-                "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-teal-strong",
-                disabled && "pointer-events-none opacity-50",
-              ),
-            })}
-          >
-            Replace
-            {input}
-          </label>
-          <IconButton icon={Trash2} label="Remove photo" size="sm" disabled={disabled} onClick={onRemove} />
         </div>
       ) : (
         <label
