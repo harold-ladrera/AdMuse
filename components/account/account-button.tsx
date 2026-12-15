@@ -53,7 +53,7 @@ export function AccountButton({ variant }: AccountButtonProps) {
           </UserButton.MenuItems>
         </UserButton>
       </PortalProvider>
-      <TeamsSheet open={teamsOpen} onClose={() => setTeamsOpen(false)} />
+      <TeamsSheet open={teamsOpen} onClose={() => setTeamsOpen(false)} returnTo={AFTER_AUTH_URL} />
     </span>
   );
 }

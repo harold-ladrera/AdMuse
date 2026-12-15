@@ -52,7 +52,6 @@ model User {
   createdAt DateTime      @default(now())
   deletedAt DateTime?
   messages  Message[]
-  periods   UsagePeriod[]
 }
 
 model Chat {
@@ -131,7 +130,7 @@ model Asset {
 model Generation {
   id             Uuid             @id @onCreate(uuid(7))
   workspaceId    String
-  // Who asked for it. Their month pays, also in a team.
+  // Who asked for it. The workspace pays.
   userId         String
   chatId         Uuid
   messageId      Uuid
@@ -154,7 +153,7 @@ model Generation {
   // At most one, because Asset.generationId is unique.
   results        Asset[]          @relation("Result")
   retryOf        Generation?      @relation("Retry", fields: [retryOfId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
-  period         UsagePeriod      @relation(fields: [userId, periodStart], references: [userId, periodStart], onDelete: NoAction, index: false)
+  period         UsagePeriod      @relation(fields: [workspaceId, periodStart], references: [workspaceId, periodStart], onDelete: NoAction, index: false)
 
   @@unique([id, chatId])
   @@unique([userId, idempotencyKey])
@@ -166,28 +165,29 @@ model Generation {
 }
 
 model UsagePeriod {
-  userId      String
+  // Who pays: a Clerk organization id, or a user id for Personal.
+  workspaceId String
   periodStart Date
   used        Int
-  user        User   @relation(fields: [userId], references: [id], onDelete: NoAction, index: false)
 
-  @@id([userId, periodStart])
+  @@id([workspaceId, periodStart])
+  @@check(expression: sql`starts_with("workspaceId", 'user_') OR starts_with("workspaceId", 'org_')`, name: "usage_period_workspace")
   @@check(expression: sql`EXTRACT(DAY FROM "periodStart") = 1`, name: "usage_period_first_day")
   @@check(expression: sql`"used" >= 0`, name: "usage_used_not_negative")
 }
 
 model CreditEntry {
   id           Uuid         @id @onCreate(uuid(7))
-  userId       String
+  workspaceId  String
   periodStart  Date
   amount       Int
   reason       CreditReason
   // A plain value, not a foreign key, so it survives the job being erased.
   generationId Uuid
   createdAt    DateTime     @default(now())
-  period       UsagePeriod  @relation(fields: [userId, periodStart], references: [userId, periodStart], onDelete: NoAction, index: false)
+  period       UsagePeriod  @relation(fields: [workspaceId, periodStart], references: [workspaceId, periodStart], onDelete: NoAction, index: false)
 
   @@unique([generationId, reason])
   @@check(expression: sql`("reason" = 'charge' AND "amount" > 0) OR ("reason" = 'refund' AND "amount" < 0)`, name: "credit_entry_amount_sign")
-  @@index([userId, periodStart], name: "credit_entry_period")
+  @@index([workspaceId, periodStart], name: "credit_entry_period")
 }

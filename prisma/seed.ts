@@ -223,7 +223,7 @@ async function seed(userId: string): Promise<boolean> {
     const jobs = chats.flatMap((chat) => chat.messages.flatMap((message) => message.jobs ?? []));
     const used = jobs.filter((job) => job.status !== "failed").length;
     await User.create({ id: userId });
-    await UsagePeriod.create({ userId, periodStart: PERIOD_START, used });
+    await UsagePeriod.create({ workspaceId: userId, periodStart: PERIOD_START, used });
 
     for (const chat of chats) {
       const chatId = sampleId(userId, chat.key);
@@ -274,7 +274,7 @@ async function seed(userId: string): Promise<boolean> {
             finishedAt: ended ? new Date(sentAt.getTime() + 30_000) : null,
           });
 
-          const entry = { userId, periodStart: PERIOD_START, generationId };
+          const entry = { workspaceId: userId, periodStart: PERIOD_START, generationId };
           await CreditEntry.create({ ...entry, amount: 1, reason: "charge", createdAt: jobCreatedAt });
           if (job.status === "failed") {
             await CreditEntry.create({ ...entry, amount: -1, reason: "refund", createdAt: new Date(sentAt.getTime() + 30_000) });

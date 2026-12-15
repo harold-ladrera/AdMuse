@@ -24,6 +24,12 @@ export function formatChatDate(iso: string, now: Date) {
   return sameDay ? timeFormat.format(date) : dayFormat.format(date);
 }
 
+/** The first day of the next UTC month, such as "January 1". */
+export function formatNextMonth(now: Date): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" }).format(next);
+}
+
 /** Cuts long text to `max` characters, ending in "…". */
 export function shorten(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;

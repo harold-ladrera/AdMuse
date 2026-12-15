@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { toMember, type Member } from "@/lib/entitlements";
 import { toCaller, type Caller } from "@/lib/workspace";
 
 /**
@@ -20,7 +21,23 @@ export async function requireCaller(): Promise<Caller> {
   return toCaller(userId, orgId);
 }
 
-/** For what belongs to the person alone: their uploads and their monthly usage. */
+/**
+ * The caller with what the open workspace's plan allows. For everything that
+ * spends generations, or shows something a plan limits.
+ */
+export async function requireMember(): Promise<Member> {
+  const { userId, orgId, orgRole, has, redirectToSignIn } = await auth();
+  if (!userId) return redirectToSignIn();
+  return toMember(toCaller(userId, orgId), has, orgRole);
+}
+
+/** The same, for route handlers and public pages. Null when signed out. */
+export async function requireMemberOrNull(): Promise<Member | null> {
+  const { userId, orgId, orgRole, has } = await auth();
+  return userId ? toMember(toCaller(userId, orgId), has, orgRole) : null;
+}
+
+/** For what belongs to the person alone, such as their uploads. */
 export async function requireUserId(): Promise<string> {
   return (await requireCaller()).userId;
 }

@@ -66,7 +66,7 @@ async function get(url: string) {
 
 async function checkDrawing(ad: AdImage) {
   console.log("Drawing");
-  const plain = await get(signedAdDownloadUrl(ad, "original", null, "plain"));
+  const plain = await get(signedAdDownloadUrl(ad, "original", null, "plain", true));
   report(plain.status === 200, "Without a headline", plain.error ?? pngSize(plain.file));
   const cases: Array<[string, AdCrop, Headline]> = [
     ["short-top", "original", { text: "Glow all night", position: "top" }],
@@ -83,7 +83,7 @@ async function checkDrawing(ad: AdImage) {
   ];
   for (const [name, crop, headline] of cases) {
     const fileName = adFileName(name, 1, crop);
-    const download = await get(signedAdDownloadUrl(ad, crop, headline, fileName));
+    const download = await get(signedAdDownloadUrl(ad, crop, headline, fileName, true));
     if (download.status !== 200) {
       report(false, name, `${download.status} ${download.error}`);
       continue;
@@ -92,11 +92,11 @@ async function checkDrawing(ad: AdImage) {
     report(pngSize(download.file) === `${width}x${height}`, `${name} keeps its size`, pngSize(download.file));
     report(download.name?.includes(`${fileName}.png`) === true, `${name} has its file name`, download.name ?? "none");
     if (crop === "original") report(!download.file.equals(plain.file), `${name} draws something`, "different from the plain ad");
-    const preview = await get(signedAdPreviewUrl(ad, crop, headline));
+    const preview = await get(signedAdPreviewUrl(ad, crop, headline, true));
     report(preview.status === 200, `${name} has a preview`, preview.error ?? preview.status);
     if (folder) writeFileSync(join(folder, `${name}.png`), download.file);
   }
-  const url = signedAdPreviewUrl(ad, "original", { text: "Glow", position: "top" });
+  const url = signedAdPreviewUrl(ad, "original", { text: "Glow", position: "top" }, true);
   for (const [what, bad] of [["unsigned", url.replace(/s--[^/]+--\//, "")], ["altered", url.replace(":Glow", ":Free")]]) {
     const { status } = await get(bad);
     report(bad !== url && (status === 401 || status === 404), `An ${what} URL is refused`, status);
@@ -119,7 +119,7 @@ async function checkFill(source: AdImage & { format: string }) {
     const copy = await sdk.api.resource(image.publicId, { resource_type: "image", type: "upload" }).then(() => "found", () => "none");
     report(copy === "none", "It has no public copy", copy);
     const headline: Headline = { text: "Glow all night", position: "top" };
-    const download = await get(signedAdDownloadUrl(image, "original", headline, adFileName("fill", 1, "16:9")));
+    const download = await get(signedAdDownloadUrl(image, "original", headline, adFileName("fill", 1, "16:9"), true));
     report(download.status === 200, "It takes a headline", download.error ?? pngSize(download.file));
     if (folder) writeFileSync(join(folder, "fill.png"), download.file);
   } finally {

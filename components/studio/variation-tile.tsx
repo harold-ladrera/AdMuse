@@ -48,7 +48,7 @@ export function VariationTile({ variation, number, onRetry, retrying = false }: 
       {variation.status === "failed" && (
         <>
           <span className="text-caption text-ink-muted">{variation.reason}</span>
-          {variation.refunded && <span className="text-caption text-ink-muted">Credit refunded</span>}
+          {variation.refunded && <span className="text-caption text-ink-muted">Generation returned</span>}
           {onRetry && (
             <Button
               variant="secondary"

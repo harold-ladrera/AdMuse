@@ -55,7 +55,7 @@ export default function DesignSystemPage() {
       {/* Static sample data: the header's real data arrives with auth and billing. */}
       <TopNav
         active="pricing"
-        credits={240}
+        usage={{ plan: "pro", remaining: 163 }}
         account={<Avatar src="/design-system/avatar.png" name="Placeholder avatar" className="size-10 lg:size-13" />}
       />
 

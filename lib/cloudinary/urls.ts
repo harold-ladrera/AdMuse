@@ -1,3 +1,4 @@
+import { FREE_MAX_SIDE } from "@/lib/plans";
 import { getCloudinary } from "./client";
 
 /**
@@ -7,9 +8,11 @@ import { getCloudinary } from "./client";
  */
 const SIZES = {
   /** Chat list, variation tiles and the photo in a message. */
-  thumb: 320,
+  thumb: { width: 320 },
   /** Photos shown large. A finished ad's preview comes from ad-urls.ts. */
-  large: 1280,
+  large: { width: 1280 },
+  /** The most Free shows of a finished ad, on its long side. */
+  free: { width: FREE_MAX_SIDE, height: FREE_MAX_SIDE },
 } as const;
 
 export function signedImageUrl(publicId: string, size: keyof typeof SIZES): string {
@@ -17,7 +20,7 @@ export function signedImageUrl(publicId: string, size: keyof typeof SIZES): stri
     resource_type: "image",
     type: "authenticated",
     sign_url: true,
-    transformation: [{ width: SIZES[size], crop: "limit" }, { quality: "auto" }, { fetch_format: "auto" }],
+    transformation: [{ ...SIZES[size], crop: "limit" }, { quality: "auto" }, { fetch_format: "auto" }],
   });
 }
 

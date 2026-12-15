@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'6d0afcf26069873fb548520bb9b28105892295d7c05a2bac9b6be82baa6711c6'>;
+  StorageHashBase<'df132410ebfe20ae3b26e3dfdfb53b49a4a89394c9609449c59cf202fe6d7f4c'>;
 export type ExecutionHash =
   ExecutionHashBase<'c3d05dda84d0e93692e5a1a7fabd42b1197cad30fa380c587fc8fc4a8b06d399'>;
 export type ProfileHash =
@@ -420,7 +420,7 @@ export namespace Models {
     id: FieldOutputTypes['public']['CreditEntry']['id'];
     periodStart: FieldOutputTypes['public']['CreditEntry']['periodStart'];
     reason: FieldOutputTypes['public']['CreditEntry']['reason'];
-    userId: FieldOutputTypes['public']['CreditEntry']['userId'];
+    workspaceId: FieldOutputTypes['public']['CreditEntry']['workspaceId'];
     period: public_UsagePeriod;
     readonly [RelationKeys]?: 'period';
   };
@@ -469,17 +469,15 @@ export namespace Models {
   export type public_UsagePeriod = {
     periodStart: FieldOutputTypes['public']['UsagePeriod']['periodStart'];
     used: FieldOutputTypes['public']['UsagePeriod']['used'];
-    userId: FieldOutputTypes['public']['UsagePeriod']['userId'];
-    user: public_User;
-    readonly [RelationKeys]?: 'user';
+    workspaceId: FieldOutputTypes['public']['UsagePeriod']['workspaceId'];
+    readonly [RelationKeys]?: never;
   };
   export type public_User = {
     createdAt: FieldOutputTypes['public']['User']['createdAt'];
     deletedAt: FieldOutputTypes['public']['User']['deletedAt'];
     id: FieldOutputTypes['public']['User']['id'];
     messages: public_Message[];
-    periods: public_UsagePeriod[];
-    readonly [RelationKeys]?: 'messages' | 'periods';
+    readonly [RelationKeys]?: 'messages';
   };
 }
 
@@ -785,7 +783,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly userId: {
+                readonly workspaceId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -796,9 +794,9 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['generationId', 'reason'] }];
               indexes: readonly [
                 {
-                  readonly name: 'credit_entry_period_6ead9c6a';
+                  readonly name: 'credit_entry_period_c51a0fd8';
                   readonly prefix: 'credit_entry_period';
-                  readonly columns: readonly ['userId', 'periodStart'];
+                  readonly columns: readonly ['workspaceId', 'periodStart'];
                   readonly unique: false;
                 },
               ];
@@ -807,12 +805,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'CreditEntry';
-                    readonly columns: readonly ['userId', 'periodStart'];
+                    readonly columns: readonly ['workspaceId', 'periodStart'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'UsagePeriod';
-                    readonly columns: readonly ['userId', 'periodStart'];
+                    readonly columns: readonly ['workspaceId', 'periodStart'];
                   };
                 },
               ];
@@ -1014,12 +1012,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Generation';
-                    readonly columns: readonly ['userId', 'periodStart'];
+                    readonly columns: readonly ['workspaceId', 'periodStart'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'UsagePeriod';
-                    readonly columns: readonly ['userId', 'periodStart'];
+                    readonly columns: readonly ['workspaceId', 'periodStart'];
                   };
                 },
               ];
@@ -1136,30 +1134,17 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly userId: {
+                readonly workspaceId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['userId', 'periodStart'] };
+              primaryKey: { readonly columns: readonly ['workspaceId', 'periodStart'] };
               uniques: readonly [];
               indexes: readonly [];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'UsagePeriod';
-                    readonly columns: readonly ['userId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'User';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-              ];
+              foreignKeys: readonly [];
             };
             readonly User: {
               columns: {
@@ -1528,7 +1513,7 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly userId: {
+              readonly workspaceId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -1542,8 +1527,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['userId', 'periodStart'];
-                  readonly targetFields: readonly ['userId', 'periodStart'];
+                  readonly localFields: readonly ['workspaceId', 'periodStart'];
+                  readonly targetFields: readonly ['workspaceId', 'periodStart'];
                 };
               };
             };
@@ -1557,7 +1542,7 @@ type ContractBase = Omit<
                 readonly id: { readonly column: 'id' };
                 readonly periodStart: { readonly column: 'periodStart' };
                 readonly reason: { readonly column: 'reason' };
-                readonly userId: { readonly column: 'userId' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1678,8 +1663,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['userId', 'periodStart'];
-                  readonly targetFields: readonly ['userId', 'periodStart'];
+                  readonly localFields: readonly ['workspaceId', 'periodStart'];
+                  readonly targetFields: readonly ['workspaceId', 'periodStart'];
                 };
               };
               readonly results: {
@@ -1850,29 +1835,19 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
-              readonly userId: {
+              readonly workspaceId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
-            readonly relations: {
-              readonly user: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['userId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-            };
+            readonly relations: Record<string, never>;
             readonly storage: {
               readonly table: 'UsagePeriod';
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly periodStart: { readonly column: 'periodStart' };
                 readonly used: { readonly column: 'used' };
-                readonly userId: { readonly column: 'userId' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1909,17 +1884,6 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['senderId'];
-                };
-              };
-              readonly periods: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'UsagePeriod';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['userId'];
                 };
               };
             };

@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { Bell, Box, Tag } from "lucide-react";
-import type { ReactNode } from "react";
-import { CreditsPill } from "./credits-pill";
+import type { ComponentProps, ReactNode } from "react";
 import { cx, focusRing } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
 import { Skeleton } from "./skeleton";
 import { NavTab } from "./nav-tab";
+import { UsagePill } from "./usage-pill";
 
 type TopNavProps = {
   active?: "studio" | "pricing";
   /**
-   * Generations left. null while loading shows a placeholder. Leave it out
-   * when signed out, and no pill shows.
+   * The open workspace's plan and generations left. null while loading shows a
+   * placeholder. Leave it out when signed out, and no pill shows.
    */
-  credits?: number | null;
+  usage?: ComponentProps<typeof UsagePill>["usage"] | null;
   /** The account control, such as the avatar menu. Leave it out when signed out. */
   account?: ReactNode;
   className?: string;
@@ -22,9 +22,9 @@ type TopNavProps = {
 
 /**
  * The app header. On phones the section tabs move to a second row.
- * Data (credits, account) comes from the caller.
+ * Data (usage, account) comes from the caller.
  */
-export function TopNav({ active, credits, account, className }: TopNavProps) {
+export function TopNav({ active, usage, account, className }: TopNavProps) {
   return (
     <header
       className={cx(
@@ -54,8 +54,8 @@ export function TopNav({ active, credits, account, className }: TopNavProps) {
       </nav>
 
       <div className="flex min-h-10 items-center justify-self-end gap-3 lg:min-h-13 lg:gap-8">
-        {credits === null && <Skeleton radius="full" className="h-10 w-28 lg:w-36" />}
-        {typeof credits === "number" && <CreditsPill credits={credits} />}
+        {usage === null && <Skeleton radius="full" className="h-10 w-28 lg:w-36" />}
+        {usage && <UsagePill usage={usage} />}
         <span className="hidden sm:block">
           <IconButton icon={Bell} label="Notifications" shape="round" />
         </span>

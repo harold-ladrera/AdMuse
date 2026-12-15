@@ -1,27 +1,28 @@
 /**
  * The studio's data reads. Chats are read by the workspace open in
- * the caller's session, and usage by user. A chat that is missing, deleted or
- * in any other workspace always comes back as null.
+ * the caller's session, and so is usage. A chat that is missing, deleted,
+ * older than the plan shows, or in any other workspace comes back as null.
  *
  * Each one starts with `await io()`, which waits for the request. Prisma makes
  * a random id for every query, and Next.js refuses that while prerendering.
  */
 import { io } from "next/cache";
-import { adFileName, cropSize, signedAdDownloadUrl, signedAdPreviewUrl, type AdCrop } from "@/lib/cloudinary/ad-urls";
+import { adFileName, viewSize, signedAdDownloadUrl, signedAdPreviewUrl, type AdCrop } from "@/lib/cloudinary/ad-urls";
 import { signedImageUrl } from "@/lib/cloudinary/urls";
-import { shorten } from "@/lib/format";
+import type { Entitlements } from "@/lib/entitlements";
+import { formatNextMonth, shorten } from "@/lib/format";
 import type { Headline } from "@/lib/headline";
-import { PLANS } from "@/lib/plans";
 import type { WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
+import { currentPeriod } from "./credits";
 import type { AdView, ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
 
 type PhotoRow = { publicId: string; width: number; height: number };
 
 /** Signs the URLs of a photo whose owner the query has already checked. */
-function toImage(photo: PhotoRow, alt: string): ImageRef {
+function toImage(photo: PhotoRow, alt: string, size: "large" | "free" = "large"): ImageRef {
   return {
-    src: signedImageUrl(photo.publicId, "large"),
+    src: signedImageUrl(photo.publicId, size),
     thumbSrc: signedImageUrl(photo.publicId, "thumb"),
     alt,
     width: photo.width,
@@ -48,12 +49,12 @@ type HeadlineRow = { headline: string | null; headlinePosition: Headline["positi
 function toView(
   image: PhotoRow,
   crop: AdCrop,
-  { headline, title, version, size }: { headline: Headline | null; title: string; version: number; size: AdCrop | "16:9" },
+  { headline, title, version, size, hd }: { headline: Headline | null; title: string; version: number; size: AdCrop | "16:9"; hd: boolean },
 ): AdView {
   return {
-    src: signedAdPreviewUrl(image, crop, headline),
-    downloadSrc: signedAdDownloadUrl(image, crop, headline, adFileName(title, version, size)),
-    ...cropSize(image, crop),
+    src: signedAdPreviewUrl(image, crop, headline, hd),
+    downloadSrc: signedAdDownloadUrl(image, crop, headline, adFileName(title, version, size), hd),
+    ...viewSize(image, crop, hd),
   };
 }
 
@@ -92,10 +93,10 @@ async function findVersions(workspaceId: WorkspaceId, chatId: string): Promise<M
   );
 }
 
-/** title: the chat's, for file names. */
-type Context = { title: string; refundedIds: Set<string>; versions: Map<string, Version> };
+/** title: the chat's, for file names. hd: the plan shows ads at full size. */
+type Context = { title: string; hd: boolean; refundedIds: Set<string>; versions: Map<string, Version> };
 
-function toVariation(job: JobRow, { title, refundedIds, versions }: Context): Variation {
+function toVariation(job: JobRow, { title, hd, refundedIds, versions }: Context): Variation {
   const wideOf = job.action === "fill" ? (job.source?.generationId ?? null) : null;
   switch (job.status) {
     case "queued":
@@ -107,12 +108,12 @@ function toVariation(job: JobRow, { title, refundedIds, versions }: Context): Va
       if (!ad || !version) throw new Error(`Generation ${job.id} succeeded but has no image.`);
       const headline = toHeadline(wideOf ? job.source : ad);
       const view = (crop: AdCrop, size: AdCrop | "16:9") =>
-        toView(ad, crop, { headline, title, version: version.number, size });
+        toView(ad, crop, { headline, title, version: version.number, size, hd });
       return {
         id: job.id,
         wideOf,
         status: "succeeded",
-        image: toImage(ad, wideOf ? "The ad in 16:9" : `${ALT_START[job.action] ?? "Ad for"}: ${shorten(job.prompt, 100)}`),
+        image: toImage(ad, wideOf ? "The ad in 16:9" : `${ALT_START[job.action] ?? "Ad for"}: ${shorten(job.prompt, 100)}`, hd ? "large" : "free"),
         original: view("original", wideOf ? "16:9" : "original"),
         crops: wideOf ? null : { "1:1": view("1:1", "1:1"), "4:5": view("4:5", "4:5") },
         headline,
@@ -132,7 +133,7 @@ function toVariation(job: JobRow, { title, refundedIds, versions }: Context): Va
 }
 
 /**
- * Which failed jobs the ledger refunded. Jobs made before billing were never charged.
+ * Which failed jobs the ledger refunded. Jobs from before billing were never charged.
  * The caller has checked the jobs' workspace: teammates' entries have different users.
  */
 async function findRefunded(jobs: JobRow[]): Promise<Set<string>> {
@@ -157,6 +158,11 @@ function toVariations(jobs: JobRow[], context: Context): Variation[] {
     });
 }
 
+/** Chats with their last message before this are hidden. Null shows everything. Call it after io(). */
+function historyStart({ historyDays }: Entitlements): Date | null {
+  return historyDays === null ? null : new Date(Date.now() - historyDays * 24 * 60 * 60_000);
+}
+
 type LiveJob = { id: string; status: "queued" | "running"; since: Date };
 
 /**
@@ -166,17 +172,20 @@ type LiveJob = { id: string; status: "queued" | "running"; since: Date };
 export async function getMessageVariations(
   workspaceId: WorkspaceId,
   messageId: string,
+  entitlements: Entitlements,
 ): Promise<{ variations: Variation[]; liveJobs: LiveJob[] } | null> {
   await io();
+  const since = historyStart(entitlements);
   const jobs = await db.orm.public.Generation.where({ messageId, workspaceId })
     .where((job) => job.chat.some((chat) => chat.deletedAt.isNull()))
     .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
     .select("id", "chatId", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
-    .include("chat", (chat) => chat.select("title"))
+    .include("chat", (chat) => chat.select("title", "updatedAt"))
     .include("source", (asset) => asset.select("generationId", "headline", "headlinePosition"))
     .include("results", (asset) => asset.select("publicId", "width", "height", "headline", "headlinePosition"))
     .all();
   if (jobs.length === 0) return null;
+  if (since && jobs[0].chat && jobs[0].chat.updatedAt < since) return null;
   const liveJobs = jobs.flatMap((job): LiveJob[] =>
     job.status === "queued" || job.status === "running"
       ? [{ id: job.id, status: job.status, since: job.startedAt ?? job.createdAt }]
@@ -184,14 +193,19 @@ export async function getMessageVariations(
   );
   // After the jobs, so every job that was done by then has its version.
   const [refundedIds, versions] = await Promise.all([findRefunded(jobs), findVersions(workspaceId, jobs[0].chatId)]);
-  return { variations: toVariations(jobs, { title: jobs[0].chat?.title ?? "", refundedIds, versions }), liveJobs };
+  return { variations: toVariations(jobs, { title: jobs[0].chat?.title ?? "", hd: entitlements.hdDownload, refundedIds, versions }), liveJobs };
 }
 
-/** The workspace's chats, newest first. */
-export async function listChats(workspaceId: WorkspaceId): Promise<ChatSummary[]> {
+/** The workspace's chats, newest first, and whether its plan hides older ones. */
+export async function listChats(
+  workspaceId: WorkspaceId,
+  entitlements: Entitlements,
+): Promise<{ chats: ChatSummary[]; hasHidden: boolean }> {
   await io();
-  const chats = await db.orm.public.Chat.where({ workspaceId })
-    .where((chat) => chat.deletedAt.isNull())
+  const since = historyStart(entitlements);
+  const all = db.orm.public.Chat.where({ workspaceId }).where((chat) => chat.deletedAt.isNull());
+  const hidden = since && (await all.where((chat) => chat.updatedAt.lt(since)).select("id").first());
+  const chats = await (since ? all.where((chat) => chat.updatedAt.gte(since)) : all)
     .orderBy((chat) => chat.updatedAt.desc())
     .select("id", "title", "updatedAt")
     .include("messages", (message) =>
@@ -204,7 +218,7 @@ export async function listChats(workspaceId: WorkspaceId): Promise<ChatSummary[]
     )
     .all();
 
-  return chats.map((chat) => {
+  const summaries = chats.map((chat) => {
     const photo = chat.messages[0]?.photo;
     return {
       id: chat.id,
@@ -213,10 +227,15 @@ export async function listChats(workspaceId: WorkspaceId): Promise<ChatSummary[]
       updatedAt: chat.updatedAt.toISOString(),
     };
   });
+  return { chats: summaries, hasHidden: Boolean(hidden) };
 }
 
-/** One chat with its messages, or null when it isn't in this workspace. `chatId` must be a UUID. */
-export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise<ChatDetail | null> {
+/** One chat with its messages, or null when it isn't in this workspace or its plan hides it. `chatId` must be a UUID. */
+export async function getChat(
+  workspaceId: WorkspaceId,
+  chatId: string,
+  entitlements: Entitlements,
+): Promise<ChatDetail | null> {
   await io();
   const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId })
     .where((c) => c.deletedAt.isNull())
@@ -235,7 +254,8 @@ export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise
         ),
     )
     .first();
-  if (!chat) return null;
+  const since = historyStart(entitlements);
+  if (!chat || (since && chat.updatedAt < since)) return null;
 
   const jobs = chat.messages.flatMap((message) => message.generations);
   const [refundedIds, versions] = await Promise.all([findRefunded(jobs), findVersions(workspaceId, chat.id)]);
@@ -255,20 +275,19 @@ export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise
       text: message.text,
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
-      variations: toVariations(message.generations, { title: chat.title, refundedIds, versions }),
+      variations: toVariations(message.generations, { title: chat.title, hd: entitlements.hdDownload, refundedIds, versions }),
       // A product photo has no Generation, so this is null for new ads.
       changesAdId: message.generations[0]?.source?.generationId ?? null,
     })),
   };
 }
 
-/** Generations the user has used and has left this UTC month, wherever they made them. No row yet means none used. */
-export async function getUsage(userId: string): Promise<Usage> {
+/** What the workspace has used and has left this UTC month. No row yet means none used. */
+export async function getUsage(workspaceId: WorkspaceId, { plan, generations }: Entitlements): Promise<Usage> {
   await io();
-  const periodStart = `${new Date().toISOString().slice(0, 7)}-01`;
-  const period = await db.orm.public.UsagePeriod.first({ userId, periodStart });
+  const period = await db.orm.public.UsagePeriod.first({ workspaceId, periodStart: currentPeriod() });
   const used = period?.used ?? 0;
-  // Everyone counts as Free until the billing plan adds lib/entitlements.ts.
-  const limit = PLANS.free.generations;
-  return { plan: "free", used, limit, remaining: Math.max(0, limit - used) };
+  // After a downgrade `used` can be above the limit.
+  const remaining = Math.max(0, generations - used);
+  return { plan, used, limit: generations, remaining, renewsOn: formatNextMonth(new Date()) };
 }

@@ -1,0 +1,527 @@
+[
+  {
+    "id": "renameColumn.UsagePeriod.userId",
+    "label": "Rename column \"UsagePeriod\".\"userId\" to \"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "UsagePeriod"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsagePeriod",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"UsagePeriod\""
+        }
+      },
+      {
+        "description": "ensure column \"workspaceId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsagePeriod",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"UsagePeriod\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"userId\" to \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"UsagePeriod\" RENAME COLUMN \"userId\" TO \"workspaceId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsagePeriod",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"UsagePeriod\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsagePeriod",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"UsagePeriod\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "renameColumn.CreditEntry.userId",
+    "label": "Rename column \"CreditEntry\".\"userId\" to \"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "CreditEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditEntry",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"CreditEntry\""
+        }
+      },
+      {
+        "description": "ensure column \"workspaceId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditEntry",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"CreditEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"userId\" to \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"CreditEntry\" RENAME COLUMN \"userId\" TO \"workspaceId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditEntry",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"CreditEntry\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditEntry",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"CreditEntry\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.public.CreditEntry.CreditEntry_userId_periodStart_fkey.rename",
+    "label": "Rename foreign key \"CreditEntry_userId_periodStart_fkey\" to \"CreditEntry_workspaceId_periodStart_fkey\" on \"CreditEntry\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CreditEntry_workspaceId_periodStart_fkey",
+        "table": "CreditEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CreditEntry_userId_periodStart_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditEntry_userId_periodStart_fkey",
+          "public",
+          "\"public\".\"CreditEntry\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"CreditEntry_userId_periodStart_fkey\" on \"CreditEntry\""
+        }
+      },
+      {
+        "description": "ensure constraint \"CreditEntry_workspaceId_periodStart_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditEntry_workspaceId_periodStart_fkey",
+          "public",
+          "\"public\".\"CreditEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CreditEntry_workspaceId_periodStart_fkey\" on \"CreditEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename foreign key \"CreditEntry_userId_periodStart_fkey\" to \"CreditEntry_workspaceId_periodStart_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CreditEntry\" RENAME CONSTRAINT \"CreditEntry_userId_periodStart_fkey\" TO \"CreditEntry_workspaceId_periodStart_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"CreditEntry_workspaceId_periodStart_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditEntry_workspaceId_periodStart_fkey",
+          "public",
+          "\"public\".\"CreditEntry\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"CreditEntry_workspaceId_periodStart_fkey\" on \"CreditEntry\""
+        }
+      },
+      {
+        "description": "verify constraint \"CreditEntry_userId_periodStart_fkey\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditEntry_userId_periodStart_fkey",
+          "public",
+          "\"public\".\"CreditEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CreditEntry_userId_periodStart_fkey\" on \"CreditEntry\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.public.CreditEntry.credit_entry_period_6ead9c6a.rename",
+    "label": "Rename index \"credit_entry_period_6ead9c6a\" to \"credit_entry_period_c51a0fd8\" on \"CreditEntry\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "credit_entry_period_c51a0fd8",
+        "table": "CreditEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"credit_entry_period_6ead9c6a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"credit_entry_period_6ead9c6a\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"credit_entry_period_6ead9c6a\""
+        }
+      },
+      {
+        "description": "ensure index \"credit_entry_period_c51a0fd8\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"credit_entry_period_c51a0fd8\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"credit_entry_period_c51a0fd8\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename index \"credit_entry_period_6ead9c6a\" to \"credit_entry_period_c51a0fd8\"",
+        "sql": "ALTER INDEX \"public\".\"credit_entry_period_6ead9c6a\" RENAME TO \"credit_entry_period_c51a0fd8\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"credit_entry_period_c51a0fd8\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"credit_entry_period_c51a0fd8\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"credit_entry_period_c51a0fd8\""
+        }
+      },
+      {
+        "description": "verify index \"credit_entry_period_6ead9c6a\" no longer exists",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"credit_entry_period_6ead9c6a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"credit_entry_period_6ead9c6a\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.Generation.Generation_userId_periodStart_fkey",
+    "label": "Drop constraint \"Generation_userId_periodStart_fkey\" on \"Generation\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Generation_userId_periodStart_fkey",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Generation_userId_periodStart_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_userId_periodStart_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Generation_userId_periodStart_fkey\" on \"Generation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Generation_userId_periodStart_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\" DROP CONSTRAINT \"Generation_userId_periodStart_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Generation_userId_periodStart_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_userId_periodStart_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Generation_userId_periodStart_fkey\" on \"Generation\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.UsagePeriod.UsagePeriod_userId_fkey",
+    "label": "Drop constraint \"UsagePeriod_userId_fkey\" on \"UsagePeriod\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "UsagePeriod_userId_fkey",
+        "table": "UsagePeriod"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"UsagePeriod_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "UsagePeriod_userId_fkey",
+          "public",
+          "\"public\".\"UsagePeriod\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"UsagePeriod_userId_fkey\" on \"UsagePeriod\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"UsagePeriod_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"UsagePeriod\" DROP CONSTRAINT \"UsagePeriod_userId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"UsagePeriod_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "UsagePeriod_userId_fkey",
+          "public",
+          "\"public\".\"UsagePeriod\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"UsagePeriod_userId_fkey\" on \"UsagePeriod\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.UsagePeriod.usage_period_workspace_e85dfdfb",
+    "label": "Add check constraint \"usage_period_workspace_e85dfdfb\" on \"UsagePeriod\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "usage_period_workspace_e85dfdfb",
+        "table": "UsagePeriod"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"usage_period_workspace_e85dfdfb\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "usage_period_workspace_e85dfdfb",
+          "public",
+          "\"public\".\"UsagePeriod\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"usage_period_workspace_e85dfdfb\" on \"UsagePeriod\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"usage_period_workspace_e85dfdfb\"",
+        "sql": "ALTER TABLE \"public\".\"UsagePeriod\" ADD CONSTRAINT \"usage_period_workspace_e85dfdfb\" CHECK (starts_with(\"workspaceId\", 'user_') OR starts_with(\"workspaceId\", 'org_'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"usage_period_workspace_e85dfdfb\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "usage_period_workspace_e85dfdfb",
+          "public",
+          "\"public\".\"UsagePeriod\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.add-team-months",
+    "label": "Data transform: add-team-months",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check add-team-months has work to do",
+        "sql": "SELECT EXISTS (\n          SELECT g.\"id\" FROM \"public\".\"Generation\" AS g\n          LEFT JOIN \"public\".\"UsagePeriod\" AS p ON p.\"workspaceId\" = g.\"workspaceId\" AND p.\"periodStart\" = g.\"periodStart\"\n          WHERE p.\"workspaceId\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run add-team-months",
+        "sql": "\n          INSERT INTO \"public\".\"UsagePeriod\" (\"workspaceId\", \"periodStart\", \"used\")\n          SELECT DISTINCT g.\"workspaceId\", g.\"periodStart\", 0 FROM \"public\".\"Generation\" AS g\n          ON CONFLICT DO NOTHING",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify add-team-months resolved all violations",
+        "sql": "SELECT NOT EXISTS (\n          SELECT g.\"id\" FROM \"public\".\"Generation\" AS g\n          LEFT JOIN \"public\".\"UsagePeriod\" AS p ON p.\"workspaceId\" = g.\"workspaceId\" AND p.\"periodStart\" = g.\"periodStart\"\n          WHERE p.\"workspaceId\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Generation.Generation_workspaceId_periodStart_fkey",
+    "label": "Add foreign key \"Generation_workspaceId_periodStart_fkey\" on \"Generation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Generation_workspaceId_periodStart_fkey",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Generation_workspaceId_periodStart_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Generation_workspaceId_periodStart_fkey",
+          "public",
+          "\"public\".\"Generation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Generation_workspaceId_periodStart_fkey\" on \"Generation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Generation_workspaceId_periodStart_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Generation\"\nADD CONSTRAINT \"Generation_workspaceId_periodStart_fkey\"\nFOREIGN KEY (\"workspaceId\", \"periodStart\")\nREFERENCES \"public\".\"UsagePeriod\" (\"workspaceId\", \"periodStart\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Generation_workspaceId_periodStart_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Generation_workspaceId_periodStart_fkey",
+          "public",
+          "\"public\".\"Generation\"",
+          "f",
+          "[\"workspaceId\",\"periodStart\"]",
+          "\"public\".\"UsagePeriod\"",
+          "[\"workspaceId\",\"periodStart\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

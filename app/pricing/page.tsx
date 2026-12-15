@@ -1,10 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PlanAction, SignUpToBuy } from "@/components/pricing/plan-action";
 import { PlanCard } from "@/components/pricing/plan-card";
 import { PricingHeader } from "@/components/pricing/pricing-header";
 import { Barcode } from "@/components/ui/barcode";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { CornerFrame } from "@/components/ui/corner-frame";
 import { GlowStreak } from "@/components/ui/glow-streak";
 import { MediaFrame } from "@/components/ui/media-frame";
@@ -12,14 +13,15 @@ import { Tag } from "@/components/ui/tag";
 import { TopNav } from "@/components/ui/top-nav";
 import { requireCallerOrNull } from "@/lib/auth";
 import { AFTER_AUTH_URL, SIGN_UP_URL } from "@/lib/auth-routes";
-import { PLANS, type Plan } from "@/lib/plans";
+import type { PaidPlan } from "@/lib/entitlements";
+import { FREE_HISTORY_DAYS, FREE_MAX_SIDE, PLANS, type Plan } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Pricing · AdMuse",
   description: "Compare AdMuse's Free, Pro and Team plans.",
 };
 
-/** Public and prerendered. Only the header and Free's button wait for the session. */
+/** Public and prerendered. Only the header and the buttons wait for the session. */
 export default function PricingPage() {
   const { free, pro, team } = PLANS;
 
@@ -41,6 +43,8 @@ export default function PricingPage() {
                 variations(free),
                 "Edit, background and remove",
                 "Square, 4:5 and 16:9 sizes",
+                `Downloads up to ${FREE_MAX_SIDE} px`,
+                `Chats from the last ${FREE_HISTORY_DAYS} days`,
               ]}
               action={
                 <Suspense fallback={<GetStarted />}>
@@ -53,7 +57,7 @@ export default function PricingPage() {
               highlighted
               description="More ads and more options, for creators and businesses."
               features={[<Generations key="generations" plan={pro} />, variations(pro), ...extras(pro)]}
-              action={<ComingSoon plan={pro} variant="action" />}
+              action={<Buy plan="pro" />}
             />
             <PlanCard
               plan={team}
@@ -63,7 +67,7 @@ export default function PricingPage() {
                 `Up to ${team.maxPeople} people`,
                 `Everything in ${pro.name}`,
               ]}
-              action={<ComingSoon plan={team} variant="secondary" />}
+              action={<Buy plan="team" />}
             />
           </div>
         </CornerFrame>
@@ -142,12 +146,11 @@ function GetStarted() {
   );
 }
 
-/** Stands in for checkout until billing is built. */
-function ComingSoon({ plan, variant }: { plan: Plan; variant: "action" | "secondary" }) {
+function Buy({ plan }: { plan: PaidPlan }) {
   return (
-    <Button variant={variant} size="lg" disabled aria-label={`${plan.name}: coming soon`}>
-      Coming soon
-    </Button>
+    <Suspense fallback={<SignUpToBuy plan={plan} />}>
+      <PlanAction plan={plan} />
+    </Suspense>
   );
 }
 

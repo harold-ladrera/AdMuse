@@ -14,15 +14,15 @@ import { getCloudinary } from "../lib/cloudinary/client";
 import { findUpload, signUpload, uploadPublicId, type SignedUpload } from "../lib/cloudinary/uploads";
 import { signedImageUrl } from "../lib/cloudinary/urls";
 import { startChatWithPhoto } from "../lib/data/chats";
-import { toCaller } from "../lib/workspace";
 import { db } from "../prisma/db";
+import { paidMember, removeRows } from "./shared/workspaces";
 
 const run = randomUUID().slice(0, 8);
 const userA = `user_check_${run}_a`;
 const userB = `user_check_${run}_b`;
 const team = `org_check_${run}`;
-const personalA = toCaller(userA, null);
-const personalB = toCaller(userB, null);
+const personalA = paidMember(userA, null);
+const personalB = paidMember(userB, null);
 const { sdk, cloudName } = getCloudinary();
 const delivery = `https://res.cloudinary.com/${cloudName}/image`;
 
@@ -110,8 +110,8 @@ async function check() {
 
   console.log("Saving a chat");
   const prompt = "check:uploads";
-  const stolen = await startChatWithPhoto(personalB, { uploadId: uploadA.uploadId, prompt });
-  const missing = await startChatWithPhoto(personalB, { uploadId: randomUUID(), prompt });
+  const stolen = await startChatWithPhoto(personalB, { uploadId: uploadA.uploadId, prompt, count: 2 });
+  const missing = await startChatWithPhoto(personalB, { uploadId: randomUUID(), prompt, count: 2 });
   report(
     !stolen.ok && stolen.reason === "photo" && JSON.stringify(stolen) === JSON.stringify(missing),
     "Another user's photo looks the same as a missing one",
@@ -122,8 +122,8 @@ async function check() {
   report(chatsB === 0 && !rowB, "Nothing is saved for that user", `${chatsB} chats`);
 
   const twice = await Promise.all([
-    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt }),
-    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt }),
+    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt, count: 2 }),
+    startChatWithPhoto(personalA, { uploadId: uploadA.uploadId, prompt, count: 2 }),
   ]);
   const chatsA = await countChats(userA);
   report(
@@ -133,13 +133,13 @@ async function check() {
   );
 
   console.log("Teams");
-  const moved = await startChatWithPhoto(toCaller(userA, team), { uploadId: uploadA.uploadId, prompt });
+  const moved = await startChatWithPhoto(paidMember(userA, team), { uploadId: uploadA.uploadId, prompt, count: 2 });
   report(JSON.stringify(moved) === JSON.stringify(missing), "A photo used in Personal can't be used again in a team", JSON.stringify(moved));
   const uploadT = signUpload(userA, randomUUID());
   await post(uploadT, photo);
-  const taken = await startChatWithPhoto(toCaller(userB, team), { uploadId: uploadT.uploadId, prompt });
+  const taken = await startChatWithPhoto(paidMember(userB, team), { uploadId: uploadT.uploadId, prompt, count: 2 });
   report(JSON.stringify(taken) === JSON.stringify(missing), "A teammate can't use your upload before you do", JSON.stringify(taken));
-  const inTeam = await startChatWithPhoto(toCaller(userA, team), { uploadId: uploadT.uploadId, prompt });
+  const inTeam = await startChatWithPhoto(paidMember(userA, team), { uploadId: uploadT.uploadId, prompt, count: 2 });
   const counts = [await countChats(team), await countChats(userA), await countChats(userB)];
   report(inTeam.ok && counts.join() === "1,1,0", "With a team open, the chat is saved in the team", `${counts[0]} in the team, ${counts[1]} in Personal`);
 
@@ -161,10 +161,8 @@ const FETCHED = `https://res.cloudinary.com/demo/image/upload/sample.jpg?check=$
 
 /** Removes only what this run made. */
 async function cleanUp() {
-  for (const workspaceId of [userA, userB, team]) await db.orm.public.Chat.where({ workspaceId }).deleteAll();
+  await removeRows([userA, userB, team], [userA, userB]);
   for (const id of [userA, userB]) {
-    await db.orm.public.UsagePeriod.where({ userId: id }).deleteAll();
-    await db.orm.public.User.where({ id }).deleteAll();
     await sdk.api.delete_resources_by_prefix(`users/${id}/`, { resource_type: "image", type: "authenticated", invalidate: true });
     await sdk.api.delete_folder(`users/${id}`).catch((error: unknown) => {
       // The folder isn't there when no upload got that far.

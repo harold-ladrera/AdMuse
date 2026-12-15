@@ -8,6 +8,7 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
 import type { Variation } from "@/lib/data/studio-types";
 import type { Headline } from "@/lib/headline";
+import { FREE_MAX_SIDE, PLANS } from "@/lib/plans";
 import { HeadlineForm } from "./headline-form";
 import { VariationStrip } from "./variation-strip";
 
@@ -52,6 +53,8 @@ type PreviewPanelProps = {
   /** Starts an edit of the selected ad. */
   onEdit?: () => void;
   canEdit?: boolean;
+  /** False: downloads are small, and a line says so. */
+  hd?: boolean;
   /** A new version of an ad is on its way. */
   changing?: boolean;
 };
@@ -78,6 +81,7 @@ export function PreviewPanel({
   retrying,
   onEdit,
   canEdit = false,
+  hd = true,
   changing = false,
 }: PreviewPanelProps) {
   const done = variations.filter((v) => v.status === "succeeded").sort((a, b) => a.version - b.version);
@@ -204,6 +208,11 @@ export function PreviewPanel({
           </Button>
         )}
       </div>
+      {view && !hd && (
+        <p className="-mt-3 text-right text-caption text-ink-muted">
+          Up to {FREE_MAX_SIDE} px. Full size on {PLANS.pro.name} and {PLANS.team.name}.
+        </p>
+      )}
     </div>
   );
 }

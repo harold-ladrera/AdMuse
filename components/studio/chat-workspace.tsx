@@ -2,7 +2,7 @@
 
 import { Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { editAd, extendAd, retryVariation, saveHeadline, selectAd, sendPrompt, type ActionResult } from "@/app/studio/actions";
 import { useTabReturn } from "@/components/account/use-tab-return";
@@ -11,15 +11,19 @@ import { cx } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
 import { Tag } from "@/components/ui/tag";
 import { EDITS, type EditAction } from "@/lib/actions/edits";
-import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
+import type { ChatDetail, Message as MessageData, Usage, Variation } from "@/lib/data/studio-types";
+import { MIN_VARIATIONS } from "@/lib/entitlements";
 import type { Headline } from "@/lib/headline";
 import { ChatToolbar } from "./chat-toolbar";
 import { Composer, PROMPT_MAX } from "./composer";
+import { GenerationsNote } from "./generations-note";
 import { Message, type Sender } from "./message";
 import { PhoneBar, type PhoneView } from "./phone-bar";
 import { PreviewPanel, type PreviewState, type PreviewTool, type Ratio } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
+import { TeamNeedsPlan } from "./team-needs-plan";
 import { isLive, useLiveVariations } from "./use-live-variations";
+import { VariationCount } from "./variation-count";
 import { VariationStrip } from "./variation-strip";
 
 export type WorkspaceChat = Omit<ChatDetail, "messages"> & {
@@ -41,11 +45,22 @@ function previewState(variations: Variation[]): PreviewState {
   return "empty";
 }
 
+type ChatWorkspaceProps = {
+  chat: WorkspaceChat;
+  inTeam: boolean;
+  usage: Usage;
+  maxVariations: number;
+  /** The plan shows ads at full size. */
+  hd: boolean;
+  /** Opens checkout. Empty when there is nothing to buy, or the user may not. */
+  upgrade: ReactNode;
+};
+
 /**
  * One chat: the conversation and the preview. Holds the presentation state
  * the two share: the chosen variation, the size, and the phone view.
  */
-export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: boolean }) {
+export function ChatWorkspace({ chat, inTeam, usage, maxVariations, hd, upgrade }: ChatWorkspaceProps) {
   const router = useRouter();
   useTabReturn(() => {
     // Shows what teammates sent while this tab was away.
@@ -60,6 +75,13 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
   const latestMessage = messages.findLast((m) => m.variations.some((v) => !v.wideOf));
   const latest = latestMessage?.variations ?? [];
   const generating = allVariations.some(isLive);
+
+  // A failed ad gives its generation back, and an ad may have been made by a teammate.
+  const wasGenerating = useRef(generating);
+  useEffect(() => {
+    if (wasGenerating.current && !generating) router.refresh();
+    wasGenerating.current = generating;
+  }, [generating, router]);
 
   // The ad the latest reply changes. It stays in the preview until its new version is done.
   const changesAdId = latestMessage?.changesAdId ?? null;
@@ -102,6 +124,11 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
   // Without an ad to change there is only Generate.
   const mode = source ? pill : null;
   const promptMax = mode ? EDITS[mode].promptMax : PROMPT_MAX;
+  const needsPlan = usage.plan === "unpaid_team";
+  const [chosenCount, setCount] = useState(MIN_VARIATIONS);
+  // A plan can end while the chat is open.
+  const count = Math.min(chosenCount, maxVariations);
+  const cost = mode ? EDITS[mode].cost : count;
   const [actionError, setActionError] = useState<string | null>(null);
   // Shown in the preview, because phones show only one of the two panels.
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -123,14 +150,14 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
     }
   }
 
-  const canSend = draft.trim().length > 0 && draft.length <= promptMax && !generating;
+  const canSend = draft.trim().length > 0 && draft.length <= promptMax && !generating && cost <= usage.remaining;
 
   function send() {
     if (!canSend || sending) return;
     setActionError(null);
     const id = (requestId.current ??= crypto.randomUUID());
     const request = { chatId: chat.id, requestId: id, prompt: draft };
-    const submit = () => (mode && source ? editAd({ ...request, action: mode, adId: source.id }) : sendPrompt(request));
+    const submit = () => (mode && source ? editAd({ ...request, action: mode, adId: source.id }) : sendPrompt({ ...request, count }));
     startSending(async () => {
       if (!(await run(submit))) return;
       requestId.current = null;
@@ -244,7 +271,7 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
                       variations={message.variations}
                       selectedId={ratio === "16:9" && wide ? wide.id : selectedId}
                       onSelect={select}
-                      onRetry={(id) => retry([id])}
+                      onRetry={needsPlan ? undefined : (id) => retry([id])}
                       retrying={retrying}
                       sizes="(min-width: 1280px) 220px, 40vw"
                       className="max-w-md"
@@ -253,59 +280,74 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
                 </Message>
               ))}
             </ol>
-            <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-surface px-2 pt-3 pb-2 md:static md:py-0">
-              {mode && source && (
-                <div className="flex items-center gap-3">
-                  <MediaFrame src={source.image.thumbSrc} alt="" sizes="40px" radius="md" className="size-10 shrink-0" />
-                  <p className="min-w-0 flex-1 text-body text-ink">Editing version {source.version}</p>
-                  <Button variant="secondary" size="sm" onClick={() => changeMode(null)}>
-                    Cancel
-                  </Button>
-                </div>
-              )}
-              <Composer
-                label="Message"
-                placeholder={mode ? EDIT_PLACEHOLDERS[mode] : "Describe your next ad…"}
-                inputRef={inputRef}
-                maxLength={promptMax}
-                // Near the limit, and over it when a long draft meets a pill with a shorter one.
-                showCount={draft.length > promptMax - 50}
-                value={draft}
-                onChange={(text) => {
-                  setDraft(text);
-                  requestId.current = null;
-                }}
-                onSend={send}
-                canSend={canSend}
-                disabled={sending}
-              />
-              <ChatToolbar
-                onGenerate={send}
-                canGenerate={canSend}
-                generating={sending}
-                mode={mode}
-                onModeChange={changeMode}
-                canEdit={source !== null && !generating && !sending}
-                canResize={firstDone !== null}
-                onResize={() => {
-                  setTool("resize");
-                  setView("preview");
-                }}
-              />
-              {actionError ? (
-                <p role="alert" className="text-caption text-danger">
-                  {actionError}
-                </p>
-              ) : (
-                <p className="text-caption text-ink-muted">
-                  {generating
-                    ? "You can send again when this is done."
-                    : mode && source
+            {needsPlan ? (
+              <TeamNeedsPlan upgrade={upgrade} />
+            ) : (
+              <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-surface px-2 pt-3 pb-2 md:static md:py-0">
+                {mode && source && (
+                  <div className="flex items-center gap-3">
+                    <MediaFrame src={source.image.thumbSrc} alt="" sizes="40px" radius="md" className="size-10 shrink-0" />
+                    <p className="min-w-0 flex-1 text-body text-ink">Editing version {source.version}</p>
+                    <Button variant="secondary" size="sm" onClick={() => changeMode(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                )}
+                <Composer
+                  label="Message"
+                  placeholder={mode ? EDIT_PLACEHOLDERS[mode] : "Describe your next ad…"}
+                  inputRef={inputRef}
+                  maxLength={promptMax}
+                  // Near the limit, and over it when a long draft meets a pill with a shorter one.
+                  showCount={draft.length > promptMax - 50}
+                  value={draft}
+                  onChange={(text) => {
+                    setDraft(text);
+                    requestId.current = null;
+                  }}
+                  onSend={send}
+                  canSend={canSend}
+                  disabled={sending}
+                />
+                {!mode && maxVariations > MIN_VARIATIONS && (
+                  <VariationCount
+                    max={maxVariations}
+                    value={count}
+                    onChange={(next) => {
+                      setCount(next);
+                      requestId.current = null;
+                    }}
+                    disabled={sending}
+                  />
+                )}
+                <ChatToolbar
+                  onGenerate={send}
+                  canGenerate={canSend}
+                  generating={sending}
+                  mode={mode}
+                  onModeChange={changeMode}
+                  canEdit={source !== null && !generating && !sending}
+                  canResize={firstDone !== null}
+                  onResize={() => {
+                    setTool("resize");
+                    setView("preview");
+                  }}
+                />
+                {actionError ? (
+                  <p role="alert" className="text-caption text-danger">
+                    {actionError}
+                  </p>
+                ) : generating ? (
+                  <p className="text-caption text-ink-muted">You can send again when this is done.</p>
+                ) : (
+                  <GenerationsNote usage={usage} cost={cost} upgrade={upgrade}>
+                    {mode && source
                       ? `Makes 1 new version. Version ${source.version} stays as it is.`
-                      : "Makes 2 new ads from your product photo."}
-                </p>
-              )}
-            </div>
+                      : `Makes ${count} new ads from your product photo.`}
+                  </GenerationsNote>
+                )}
+              </div>
+            )}
           </div>
         </StudioPanel>
 
@@ -322,17 +364,18 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
             wide={wide}
             onExtend={extend}
             extending={extending}
-            onRetryWide={() => wide && retry([wide.id], setPreviewError)}
+            onRetryWide={needsPlan ? undefined : () => wide && retry([wide.id], setPreviewError)}
             onSaveHeadline={putHeadline}
             savingHeadline={savingHeadline}
             tool={tool}
             onToggleTool={(next) => setTool((open) => (open === next ? null : next))}
             error={previewError}
             state={previewState(latest)}
-            onRetry={() => retry(latest.filter((v) => v.status === "failed").map((v) => v.id))}
+            onRetry={needsPlan ? undefined : () => retry(latest.filter((v) => v.status === "failed").map((v) => v.id))}
             retrying={retrying}
             onEdit={() => changeMode("edit")}
-            canEdit={!generating && !sending}
+            canEdit={!generating && !sending && !needsPlan}
+            hd={hd}
             changing={changesAdId !== null && latest.some(isLive)}
           />
         </StudioPanel>

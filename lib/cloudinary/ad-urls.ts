@@ -1,4 +1,5 @@
 import type { Headline } from "@/lib/headline";
+import { FREE_MAX_SIDE } from "@/lib/plans";
 import { getCloudinary } from "./client";
 
 /**
@@ -23,6 +24,16 @@ export function cropSize({ width, height }: Size, crop: AdCrop): Size {
     ? { width: Math.round(height * ratio), height }
     : { width, height: Math.round(width / ratio) };
 }
+
+/** How large a view really is: the crop's size, and at most 800 px on its long side without HD. */
+export function viewSize(image: Size, crop: AdCrop, hd: boolean): Size {
+  const { width, height } = cropSize(image, crop);
+  const scale = hd ? 1 : Math.min(1, FREE_MAX_SIDE / Math.max(width, height));
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/** The last size step without HD, on previews too, or the preview would be the full ad. After the headline, so its text shrinks with the picture. */
+const FREE_LIMIT = `c_limit,h_${FREE_MAX_SIDE},w_${FREE_MAX_SIDE}`;
 
 /** Encoded twice, as Cloudinary's docs advise, so no character can end the text or start something new. */
 function encodeLayerText(text: string): string {
@@ -78,13 +89,21 @@ function signAdUrl(publicId: string, steps: string[], format?: string): string {
   });
 }
 
-export function signedAdPreviewUrl(ad: AdImage, crop: AdCrop, headline: Headline | null): string {
-  return signAdUrl(ad.publicId, [...adLayers(ad, crop, headline), `c_limit,w_${PREVIEW_WIDTH}`, "q_auto", "f_auto"]);
+export function signedAdPreviewUrl(ad: AdImage, crop: AdCrop, headline: Headline | null, hd: boolean): string {
+  const limit = hd ? `c_limit,w_${PREVIEW_WIDTH}` : FREE_LIMIT;
+  return signAdUrl(ad.publicId, [...adLayers(ad, crop, headline), limit, "q_auto", "f_auto"]);
 }
 
-/** The same picture at full size, sent as a PNG file. Browsers ignore `<a download>` for another site's files. */
-export function signedAdDownloadUrl(ad: AdImage, crop: AdCrop, headline: Headline | null, fileName: string): string {
-  return signAdUrl(ad.publicId, [...adLayers(ad, crop, headline), `fl_attachment:${fileName}`], "png");
+/** The same picture as a PNG file, at full size with HD. Browsers ignore `<a download>` for another site's files. */
+export function signedAdDownloadUrl(
+  ad: AdImage,
+  crop: AdCrop,
+  headline: Headline | null,
+  fileName: string,
+  hd: boolean,
+): string {
+  const steps = [...adLayers(ad, crop, headline), ...(hd ? [] : [FREE_LIMIT])];
+  return signAdUrl(ad.publicId, [...steps, `fl_attachment:${fileName}`], "png");
 }
 
 /** "admuse-rose-perfume-v3-4x5", without the extension. Only letters, digits and hyphens have no meaning in a URL. */

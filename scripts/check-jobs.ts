@@ -22,23 +22,29 @@ import {
   retryFailedJob,
   sendPromptToChat,
   setHeadline,
+  type SendResult,
 } from "../lib/data/generations";
 import type { EditAction } from "../lib/actions/edits";
 import { getChat, getMessageVariations, listChats } from "../lib/data/studio";
 import { recoverJobs } from "../lib/jobs/recover";
 import { runJobs } from "../lib/jobs/run";
-import { toCaller, type Caller } from "../lib/workspace";
+import type { Member } from "../lib/entitlements";
 import { db } from "../prisma/db";
+import { paidMember, readLedger, removeRows } from "./shared/workspaces";
 
 const run = randomUUID().slice(0, 8);
 const userA = `user_check_${run}_a`;
 const userB = `user_check_${run}_b`;
 const team = `org_check_${run}`;
-const personalA = toCaller(userA, null);
-const personalB = toCaller(userB, null);
-const teamA = toCaller(userA, team);
-const teamB = toCaller(userB, team);
-const { User, Chat, Message, Asset, Generation, UsagePeriod, CreditEntry } = db.orm.public;
+// Everyone is on a paid plan, so limits never get in the way here. check:credits tests them.
+const all = paidMember(userA, null).entitlements;
+const personalA = paidMember(userA, null);
+const personalB = paidMember(userB, null);
+const teamA = paidMember(userA, team);
+const teamB = paidMember(userB, team);
+const { Chat, Message, Asset, Generation } = db.orm.public;
+
+const firstJob = (result: SendResult) => (result.ok ? result.jobIds[0] : "");
 
 let failures = 0;
 function report(ok: boolean, what: string, detail: unknown) {
@@ -47,7 +53,7 @@ function report(ok: boolean, what: string, detail: unknown) {
 }
 
 /** A chat with its first two jobs queued, as startChat saves it. The photo doesn't exist in Cloudinary. */
-async function makeChat(caller: Caller) {
+async function makeChat(caller: Member) {
   const { userId, workspaceId } = caller;
   const chatId = randomUUID();
   const jobIds = await db.transaction(async (tx) => {
@@ -64,7 +70,7 @@ async function makeChat(caller: Caller) {
       format: "png",
       bytes: 100,
     });
-    return queueAds(tx, caller, { chatId, position: 1, prompt: "check", sourceAssetId: photo.id, withPhoto: true, requestKey: randomUUID() });
+    return queueAds(tx, caller, { chatId, position: 1, prompt: "check", count: 2, sourceAssetId: photo.id, withPhoto: true, requestKey: randomUUID() });
   });
   return { chatId, jobIds };
 }
@@ -128,11 +134,11 @@ async function checkEdits() {
   report(children.every((ad) => ad.headline === "Glow" && ad.headlinePosition === "top"), "A new version starts with the headline", children.map((ad) => ad.headline));
   const grandchild = jobId(await edit(childA));
   await finish(grandchild);
-  const tiles = (await getChat(personalA.workspaceId, chatId))!.messages.flatMap((m) => m.variations);
+  const tiles = (await getChat(personalA.workspaceId, chatId, all))!.messages.flatMap((m) => m.variations);
   const lineage = tiles.map((v) => (v.status === "succeeded" ? `${v.version}<${v.from?.version ?? "photo"}` : v.status));
   report(lineage.join() === "1<photo,2<photo,3<1,4<1,5<3", "The chat reads back every version and its parent", lineage);
 
-  const race = await Promise.all([edit(first), sendPromptToChat(personalA, { chatId, requestId: randomUUID(), prompt: "new" })]);
+  const race = await Promise.all([edit(first), sendPromptToChat(personalA, { chatId, requestId: randomUUID(), prompt: "new", count: 2 })]);
   report(race.filter((r) => r.ok).length === 1, "An edit and a new prompt at once: one wins", race.map((r) => r.ok));
   await failAll((await jobsOf(chatId)).filter((job) => job.status === "queued").map((job) => job.id));
 
@@ -140,7 +146,7 @@ async function checkEdits() {
   await runJobs(personalA.workspaceId, [failing]);
   const refused = await Generation.first({ id: failing });
   report(refused?.status === "failed", "An effect on a missing file fails the job", refused?.failureCode ?? refused?.status ?? "none");
-  const retried = (await retryFailedJob(personalA, failing))!.jobIds[0];
+  const retried = firstJob(await retryFailedJob(personalA, failing));
   const attempt = await Generation.first({ id: retried });
   report(attempt?.action === "remove" && attempt.sourceAssetId === refused?.sourceAssetId, "Its retry keeps the action and the source", attempt?.action ?? "none");
   await failAll([retried]);
@@ -170,9 +176,9 @@ async function checkSizes() {
   for (const id of jobIds) await finishIn(id);
   const [ad, other] = jobIds;
   const photoId = (await Asset.where({ chatId, kind: "upload" }).select("id").first())!.id;
-  const fill = (caller: Caller = teamA, adId: string = ad, chat: string = chatId) => queueFill(caller, { chatId: chat, requestId: randomUUID(), adId });
+  const fill = (caller: Member = teamA, adId: string = ad, chat: string = chatId) => queueFill(caller, { chatId: chat, requestId: randomUUID(), adId });
   const fills = () => Generation.where({ chatId, action: "fill" }).select("id", "status").all();
-  const adsOf = async () => (await getChat(workspaceId, chatId))!.messages.flatMap((m) => m.variations);
+  const adsOf = async () => (await getChat(workspaceId, chatId, all))!.messages.flatMap((m) => m.variations);
   const versions = async () => (await adsOf()).flatMap((v) => (v.status === "succeeded" && !v.wideOf ? [`${v.id}:${v.version}`] : [])).join();
 
   const saved = await setHeadline(workspaceId, chatId, ad, { text: "Glow", position: "bottom" });
@@ -193,9 +199,9 @@ async function checkSizes() {
   const second = await fill();
   const newer = second.ok ? second.jobIds[0] : "";
   const late = await retryFailedJob(teamA, made[0].id);
-  report(late?.jobIds.length === 0 && (await fills()).length === 2, "Retrying an old failed one adds nothing while a newer one lives", late);
+  report(late.ok && late.jobIds.length === 0 && (await fills()).length === 2, "Retrying an old failed one adds nothing while a newer one lives", late);
   await failJob(workspaceId, newer, "queued", "timed_out");
-  const retried = (await retryFailedJob(teamB, newer))!.jobIds[0];
+  const retried = firstJob(await retryFailedJob(teamB, newer));
   report((await Generation.first({ id: retried }))?.action === "fill", "A failed one can be tried again", "fill");
   await finishIn(retried);
   const again = [await fill(teamA), await fill(teamB)];
@@ -224,7 +230,7 @@ async function checkSizes() {
   const missing = '{"ok":false,"reason":"missing"}';
   report(JSON.stringify(onWide) === `[${missing},${missing},false,false]`, "A 16 by 9 image can't be extended, edited, chosen or given a headline", onWide);
   const elsewhere = await makeChat(teamA);
-  const bad: Record<string, [Caller, string, string]> = {
+  const bad: Record<string, [Member, string, string]> = {
     "another workspace's ad": [personalA, chatId, other],
     "an ad of another chat": [teamA, elsewhere.chatId, other],
     "a product photo": [teamA, chatId, photoId],
@@ -242,14 +248,14 @@ async function checkSizes() {
 }
 
 /** What every read and write answers about one chat. Run it before the real caller changes anything. */
-async function probe(caller: Caller, target: { chatId: string; messageId: string; doneAd: string; failedAd: string; queuedAd: string }) {
+async function probe(caller: Member, target: { chatId: string; messageId: string; doneAd: string; failedAd: string; queuedAd: string }) {
   const { chatId, messageId, doneAd, failedAd, queuedAd } = target;
   const { workspaceId } = caller;
   return JSON.stringify({
-    listed: (await listChats(workspaceId)).some((chat) => chat.id === chatId),
-    read: await getChat(workspaceId, chatId),
-    poll: await getMessageVariations(workspaceId, messageId),
-    send: await sendPromptToChat(caller, { chatId, requestId: randomUUID(), prompt: "x" }),
+    listed: (await listChats(workspaceId, all)).chats.some((chat) => chat.id === chatId),
+    read: await getChat(workspaceId, chatId, all),
+    poll: await getMessageVariations(workspaceId, messageId, all),
+    send: await sendPromptToChat(caller, { chatId, requestId: randomUUID(), prompt: "x", count: 2 }),
     edit: await queueEdit(caller, { chatId, requestId: randomUUID(), adId: doneAd, action: "edit", prompt: "x" }),
     choose: await chooseAd(workspaceId, chatId, doneAd),
     retry: await retryFailedJob(caller, failedAd),
@@ -262,13 +268,13 @@ async function probe(caller: Caller, target: { chatId: string; messageId: string
 async function checkTeams() {
   console.log("Teams");
   /** A chat with one finished, one failed and, after a retry, one queued ad. */
-  async function fullChat(caller: Caller) {
+  async function fullChat(caller: Member) {
     const { chatId, jobIds } = await makeChat(caller);
     const { workspaceId } = caller;
     await claimJob(workspaceId, jobIds[0]);
     await completeJob(workspaceId, jobIds[0], fakeImage(jobIds[0]));
     await failJob(workspaceId, jobIds[1], "queued", "timed_out");
-    const retried = (await retryFailedJob(caller, jobIds[1]))!.jobIds[0];
+    const retried = firstJob(await retryFailedJob(caller, jobIds[1]));
     const messageId = (await jobsOf(chatId))[0].messageId;
     return { chatId, messageId, doneAd: jobIds[0], failedAd: jobIds[1], queuedAd: retried };
   }
@@ -282,22 +288,22 @@ async function checkTeams() {
   report((await probe(teamA, own)) === nothing, "A Personal chat isn't in the team, even for its maker", "every answer like a made up id");
   report((await probe(teamB, own)) === nothing, "A teammate can't reach it either", "every answer like a made up id");
   report((await probe(personalB, shared)) === nothing, "The team's chat isn't in a teammate's Personal", "every answer like a made up id");
-  report((await probe(toCaller(userB, `org_check_${run}_other`), shared)) === nothing, "Nor in another team", "every answer like a made up id");
+  report((await probe(paidMember(userB, `org_check_${run}_other`), shared)) === nothing, "Nor in another team", "every answer like a made up id");
   report((await snapshot()) === before, "Those attempts changed nothing", "same rows");
 
-  const listed = (await listChats(teamB.workspaceId)).map((chat) => chat.id);
+  const listed = (await listChats(teamB.workspaceId, all)).chats.map((chat) => chat.id);
   report(listed.join() === shared.chatId, "A teammate sees exactly the team's chats", `${listed.length} chat`);
   await failJob(teamA.workspaceId, shared.queuedAd, "queued", "timed_out");
 
-  const race = await Promise.all([teamA, teamB].map((caller) => sendPromptToChat(caller, { chatId: shared.chatId, requestId: randomUUID(), prompt: caller.userId })));
+  const race = await Promise.all([teamA, teamB].map((caller) => sendPromptToChat(caller, { chatId: shared.chatId, requestId: randomUUID(), prompt: caller.userId, count: 2 })));
   report(race.filter((r) => r.ok).length === 1, "Two teammates sending at once: one wins", race.map((r) => (r.ok ? "ok" : r.reason)));
   const queued = async () => (await Generation.where({ chatId: shared.chatId, status: "queued" }).select("id", "userId", "periodStart").all());
   for (const job of await queued()) await failJob(teamA.workspaceId, job.id, "queued", "timed_out");
 
-  const sent = await sendPromptToChat(teamB, { chatId: shared.chatId, requestId: randomUUID(), prompt: "from B" });
+  const sent = await sendPromptToChat(teamB, { chatId: shared.chatId, requestId: randomUUID(), prompt: "from B", count: 2 });
   const bJobs = await queued();
-  report(sent.ok && bJobs.length === 2 && bJobs.every((job) => job.userId === userB), "A teammate's send is for their own month, in someone else's chat", bJobs.map((job) => (job.userId === userB ? "B" : "A")));
-  const messages = (await getChat(teamA.workspaceId, shared.chatId))!.messages;
+  report(sent.ok && bJobs.length === 2 && bJobs.every((job) => job.userId === userB), "A teammate's jobs say who asked, in someone else's chat", bJobs.map((job) => (job.userId === userB ? "B" : "A")));
+  const messages = (await getChat(teamA.workspaceId, shared.chatId, all))!.messages;
   const said = messages.filter((m) => m.role === "user").map((m) => (m.senderId === userA ? "A" : m.senderId === userB ? "B" : "?"));
   report(said[0] === "A" && said.at(-1) === "B" && !said.includes("?"), "Each prompt has its sender", said);
   report(messages.every((m) => (m.role === "user") === (m.senderId !== null)), "Replies have none", "null");
@@ -305,8 +311,8 @@ async function checkTeams() {
   for (const job of bJobs) await failJob(teamA.workspaceId, job.id, "queued", "timed_out");
   const retries = await Promise.all([retryFailedJob(teamA, bJobs[0].id), retryFailedJob(teamB, bJobs[0].id)]);
   const attempts = await Generation.where({ retryOfId: bJobs[0].id }).select("id", "userId").all();
-  report(retries.every(Boolean) && attempts.length === 1, "Two teammates trying again at once make one job", `${attempts.length} job`);
-  const stuck = await getMessageVariations(teamA.workspaceId, (await Generation.first({ id: bJobs[0].id }))!.messageId);
+  report(retries.every((r) => r.ok) && attempts.length === 1, "Two teammates trying again at once make one job", `${attempts.length} job`);
+  const stuck = await getMessageVariations(teamA.workspaceId, (await Generation.first({ id: bJobs[0].id }))!.messageId, all);
   await recoverJobs(teamA.workspaceId, stuck!.liveJobs);
   report((await statusOf(attempts[0].id)) === "failed", "Any teammate's open tab ends a stuck job", "failed");
 
@@ -323,11 +329,11 @@ async function checkTeams() {
 async function check() {
   console.log("Sending");
   const a = await makeChat(personalA);
-  const busy = await sendPromptToChat(personalA, { chatId: a.chatId, requestId: randomUUID(), prompt: "next" });
+  const busy = await sendPromptToChat(personalA, { chatId: a.chatId, requestId: randomUUID(), prompt: "next", count: 2 });
   report(!busy.ok && busy.reason === "busy", "A chat with waiting ads refuses a new send", busy);
   await failAll(a.jobIds);
 
-  const same = { chatId: a.chatId, requestId: randomUUID(), prompt: "same" };
+  const same = { chatId: a.chatId, requestId: randomUUID(), prompt: "same", count: 2 };
   const twice = await Promise.all([sendPromptToChat(personalA, same), sendPromptToChat(personalA, same)]);
   const messages = await Message.where({ chatId: a.chatId }).select("id").all();
   const jobs = await jobsOf(a.chatId);
@@ -337,7 +343,7 @@ async function check() {
   await failAll(queued);
 
   const race = await Promise.all(
-    ["one", "two"].map((prompt) => sendPromptToChat(personalA, { chatId: a.chatId, requestId: randomUUID(), prompt })),
+    ["one", "two"].map((prompt) => sendPromptToChat(personalA, { chatId: a.chatId, requestId: randomUUID(), prompt, count: 2 })),
   );
   report(race.filter((r) => r.ok).length === 1, "Two different sends at once: one wins, one waits", race.map((r) => (r.ok ? "ok" : r.reason)));
   const raced = (await jobsOf(a.chatId)).filter((job) => job.status === "queued").map((job) => job.id);
@@ -360,10 +366,10 @@ async function check() {
   report(refused?.failureCode === "provider_unavailable" && refused.providerTaskId === null, "A start Cloudinary refuses fails the job", refused?.failureCode ?? "none");
   const retries = await Promise.all([retryFailedJob(personalA, raced[1]), retryFailedJob(personalA, raced[1])]);
   const attempts = await Generation.where({ retryOfId: raced[1] }).select("id", "idempotencyKey").all();
-  report(attempts.length === 1 && retries.every(Boolean), "Retried twice at once, it gets one new job", retries);
+  report(attempts.length === 1 && retries.every((r) => r.ok), "Retried twice at once, it gets one new job", retries);
   report(attempts[0]?.idempotencyKey.endsWith(":2"), "The retry keeps its variation number", attempts[0]?.idempotencyKey ?? "none");
-  report((await retryFailedJob(personalA, raced[0])) === null, "A finished ad can't be retried", "null");
-  const tiles = await getMessageVariations(personalA.workspaceId, refused!.messageId);
+  report(!(await retryFailedJob(personalA, raced[0])).ok, "A finished ad can't be retried", "missing");
+  const tiles = await getMessageVariations(personalA.workspaceId, refused!.messageId, all);
   report(
     tiles?.variations.map((v) => v.id).join() === [raced[0], attempts[0].id].join(),
     "The retry takes the failed tile's place",
@@ -373,43 +379,38 @@ async function check() {
   console.log("Recovering");
   const b = await makeChat(personalA);
   await claimJob(personalA.workspaceId, b.jobIds[0]);
-  const live = await getMessageVariations(personalA.workspaceId, (await jobsOf(b.chatId))[0].messageId);
+  const live = await getMessageVariations(personalA.workspaceId, (await jobsOf(b.chatId))[0].messageId, all);
   await recoverJobs(personalA.workspaceId, live!.liveJobs);
   const ended = await jobsOf(b.chatId);
   report(live!.liveJobs.length === 2 && ended.every((job) => job.failureCode === "timed_out"), "A stuck waiting job and a stuck running job both end", ended.map((job) => job.status));
 
   console.log("Ownership");
   const stolen = [
-    await sendPromptToChat(personalB, { chatId: b.chatId, requestId: randomUUID(), prompt: "x" }),
-    await sendPromptToChat(personalB, { chatId: randomUUID(), requestId: randomUUID(), prompt: "x" }),
+    await sendPromptToChat(personalB, { chatId: b.chatId, requestId: randomUUID(), prompt: "x", count: 2 }),
+    await sendPromptToChat(personalB, { chatId: randomUUID(), requestId: randomUUID(), prompt: "x", count: 2 }),
   ];
   report(JSON.stringify(stolen[0]) === JSON.stringify(stolen[1]) && !stolen[0].ok, "Another user's chat looks like a missing one", stolen[0]);
-  report((await getMessageVariations(personalB.workspaceId, ended[0].messageId)) === null, "Another user can't read the tiles", "null");
-  report((await retryFailedJob(personalB, b.jobIds[0])) === null, "Another user can't try again", "null");
+  report((await getMessageVariations(personalB.workspaceId, ended[0].messageId, all)) === null, "Another user can't read the tiles", "null");
+  report(!(await retryFailedJob(personalB, b.jobIds[0])).ok, "Another user can't try again", "missing");
   report((await claimJob(personalB.workspaceId, attempts[0].id)) === null, "Another user can't claim a job", "null");
   await Chat.where({ id: b.chatId }).updateAll({ deletedAt: new Date() });
   const gone = [
-    await getMessageVariations(personalA.workspaceId, ended[0].messageId),
+    await getMessageVariations(personalA.workspaceId, ended[0].messageId, all),
     await retryFailedJob(personalA, b.jobIds[0]),
-    await sendPromptToChat(personalA, { chatId: b.chatId, requestId: randomUUID(), prompt: "x" }),
+    await sendPromptToChat(personalA, { chatId: b.chatId, requestId: randomUUID(), prompt: "x", count: 2 }),
   ];
-  report(gone[0] === null && gone[1] === null && JSON.stringify(gone[2]) === JSON.stringify(stolen[0]), "A deleted chat looks like a missing one", gone);
+  report(gone[0] === null && JSON.stringify(gone[1]) === JSON.stringify(stolen[0]) && JSON.stringify(gone[2]) === JSON.stringify(stolen[0]), "A deleted chat looks like a missing one", gone);
 
   await checkEdits();
   await checkSizes();
   await checkTeams();
 
-  const used = await UsagePeriod.where({ userId: userA }).select("used").all();
-  const entries = await CreditEntry.where({ userId: userA }).select("id").all();
-  report(used.every((period) => period.used === 0) && entries.length === 0, "No credits moved", used);
+  const ledger = await readLedger([userA, userB, team]);
+  report(ledger.ok && ledger.entries.length > 0, "What was used equals the ledger", ledger.months);
 }
 
 async function cleanUp() {
-  for (const workspaceId of [userA, userB, team]) await Chat.where({ workspaceId }).deleteAll();
-  for (const userId of [userA, userB]) {
-    await UsagePeriod.where({ userId }).deleteAll();
-    await User.where({ id: userId }).deleteAll();
-  }
+  await removeRows([userA, userB, team], [userA, userB]);
 }
 
 async function main() {

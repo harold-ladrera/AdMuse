@@ -1,14 +1,19 @@
 import { Plus, User, Users } from "lucide-react";
+import Link from "next/link";
 import { AccountButton } from "@/components/account/account-button";
 import { WorkspaceName } from "@/components/account/workspace-name";
 import { Barcode } from "@/components/ui/barcode";
 import { ButtonLink } from "@/components/ui/button";
+import { cx, focusRing } from "@/components/ui/cx";
 import { Divider } from "@/components/ui/divider";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ChatSummary } from "@/lib/data/studio-types";
+import { FREE_HISTORY_DAYS } from "@/lib/plans";
 import { ChatListRow } from "./chat-list-row";
 
 type ChatListProps = {
+  /** The plan hides older chats. */
+  hasHidden: boolean;
   /** A team is open, not Personal. */
   inTeam: boolean;
   /** Each chat with its time already formatted on the server. */
@@ -16,7 +21,7 @@ type ChatListProps = {
 };
 
 /** The left panel: New chat, then the open workspace's recent chats, newest first. */
-export function ChatList({ chats, inTeam }: ChatListProps) {
+export function ChatList({ chats, inTeam, hasHidden }: ChatListProps) {
   const Icon = inTeam ? Users : User;
   return (
     <ChatListFrame
@@ -48,6 +53,14 @@ export function ChatList({ chats, inTeam }: ChatListProps) {
             <ChatListRow key={chat.id} chat={chat} />
           ))}
         </ul>
+      )}
+      {hasHidden && (
+        <p className="px-1 py-4 text-caption text-ink-muted">
+          Chats older than {FREE_HISTORY_DAYS} days are hidden.{" "}
+          <Link href="/pricing" className={cx("rounded-sm text-ink underline underline-offset-2", focusRing)}>
+            Upgrade to see them
+          </Link>
+        </p>
       )}
     </ChatListFrame>
   );

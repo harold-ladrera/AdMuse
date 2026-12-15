@@ -2,20 +2,19 @@
 
 import { OrganizationList } from "@clerk/nextjs";
 import { Sheet } from "@/components/ui/sheet";
-import { AFTER_AUTH_URL } from "@/lib/auth-routes";
 import { teamsListAppearance } from "@/lib/clerk-appearance";
 import { WorkspaceName } from "./workspace-name";
 
 /**
  * Clerk's list of Personal, the user's teams and their invitations, with
- * create. Opening one goes to a new chat, because the chat on screen belongs
+ * create. Opening one goes to `returnTo`, because the chat on screen belongs
  * to the workspace they left.
  */
-export function TeamsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TeamsSheet({ open, onClose, returnTo }: { open: boolean; onClose: () => void; returnTo: string }) {
   // Clerk asks for the address when the user is done, after the invite step of a new team.
   const leave = () => {
     onClose();
-    return AFTER_AUTH_URL;
+    return returnTo;
   };
 
   return (

@@ -39,3 +39,8 @@ export const PLANS = {
   // Everything in Pro, for a team that shares one allowance.
   team: { ...pro, name: "Team", monthlyPriceUsd: 49, generations: 600, maxPeople: 5 },
 } satisfies Record<string, Plan>;
+
+/** What Free gets instead of HD downloads: previews and downloads this long on their long side, in pixels. */
+export const FREE_MAX_SIDE = 800;
+/** What Free gets instead of full history: a chat is hidden this long after its last message, never deleted. */
+export const FREE_HISTORY_DAYS = 30;

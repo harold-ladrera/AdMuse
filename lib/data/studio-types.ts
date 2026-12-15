@@ -4,6 +4,7 @@
  * lib/data/studio.ts alone. Times are ISO 8601 strings in UTC.
  */
 
+import type { PlanKey } from "@/lib/entitlements";
 import type { Headline } from "@/lib/headline";
 
 export type ImageRef = {
@@ -18,9 +19,9 @@ export type ImageRef = {
 
 /** An ad in one size, with its headline drawn on it. Both URLs are signed. */
 export type AdView = {
-  /** At most 1280 px wide. */
+  /** At most 1280 px wide, or 800 px on the long side without HD. */
   src: string;
-  /** The same picture at full size, as a PNG file with a readable name. */
+  /** The same picture at full size with HD, as a PNG file with a readable name. */
   downloadSrc: string;
   width: number;
   height: number;
@@ -79,9 +80,13 @@ export type ChatDetail = ChatSummary & {
   selectedVariationId: string | null;
 };
 
+/** This month in the open workspace. */
 export type Usage = {
-  plan: "free" | "pro";
+  plan: PlanKey;
   used: number;
+  /** 0 in a team without a plan. */
   limit: number;
   remaining: number;
+  /** When the next month starts, such as "January 1". */
+  renewsOn: string;
 };

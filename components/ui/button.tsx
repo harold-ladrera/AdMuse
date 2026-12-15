@@ -44,7 +44,7 @@ export function buttonClasses({
   );
 }
 
-type ButtonProps = StyleProps &
+export type ButtonProps = StyleProps &
   ComponentProps<"button"> & {
     /** Shows a spinner, marks the button busy and disables it. */
     loading?: boolean;

@@ -617,7 +617,7 @@
                   "plane": "domain"
                 }
               },
-              "userId": {
+              "workspaceId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -631,11 +631,11 @@
                 "nullable": false,
                 "on": {
                   "localFields": [
-                    "userId",
+                    "workspaceId",
                     "periodStart"
                   ],
                   "targetFields": [
-                    "userId",
+                    "workspaceId",
                     "periodStart"
                   ]
                 },
@@ -665,8 +665,8 @@
                 "reason": {
                   "column": "reason"
                 },
-                "userId": {
-                  "column": "userId"
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -865,11 +865,11 @@
                 "nullable": false,
                 "on": {
                   "localFields": [
-                    "userId",
+                    "workspaceId",
                     "periodStart"
                   ],
                   "targetFields": [
-                    "userId",
+                    "workspaceId",
                     "periodStart"
                   ]
                 },
@@ -1177,7 +1177,7 @@
                   "kind": "scalar"
                 }
               },
-              "userId": {
+              "workspaceId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1185,24 +1185,7 @@
                 }
               }
             },
-            "relations": {
-              "user": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "userId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "User",
-                  "namespace": "public"
-                }
-              }
-            },
+            "relations": {},
             "storage": {
               "fields": {
                 "periodStart": {
@@ -1211,8 +1194,8 @@
                 "used": {
                   "column": "used"
                 },
-                "userId": {
-                  "column": "userId"
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -1262,21 +1245,6 @@
                 },
                 "to": {
                   "model": "Message",
-                  "namespace": "public"
-                }
-              },
-              "periods": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "userId"
-                  ]
-                },
-                "to": {
-                  "model": "UsagePeriod",
                   "namespace": "public"
                 }
               }
@@ -1697,7 +1665,7 @@
                     "plane": "storage"
                   }
                 },
-                "userId": {
+                "workspaceId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
@@ -1707,7 +1675,7 @@
                 {
                   "source": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "periodStart"
                     ],
                     "namespaceId": "public",
@@ -1715,7 +1683,7 @@
                   },
                   "target": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "periodStart"
                     ],
                     "namespaceId": "public",
@@ -1726,10 +1694,10 @@
               "indexes": [
                 {
                   "columns": [
-                    "userId",
+                    "workspaceId",
                     "periodStart"
                   ],
-                  "name": "credit_entry_period_6ead9c6a",
+                  "name": "credit_entry_period_c51a0fd8",
                   "prefix": "credit_entry_period",
                   "unique": false
                 }
@@ -1965,7 +1933,7 @@
                 {
                   "source": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "periodStart"
                     ],
                     "namespaceId": "public",
@@ -1973,7 +1941,7 @@
                   },
                   "target": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "periodStart"
                     ],
                     "namespaceId": "public",
@@ -2195,6 +2163,11 @@
                   "prefix": "usage_period_first_day"
                 },
                 {
+                  "expression": "starts_with(\"workspaceId\", 'user_') OR starts_with(\"workspaceId\", 'org_')",
+                  "name": "usage_period_workspace_e85dfdfb",
+                  "prefix": "usage_period_workspace"
+                },
+                {
                   "expression": "\"used\" >= 0",
                   "name": "usage_used_not_negative_af2c0a2b",
                   "prefix": "usage_used_not_negative"
@@ -2211,34 +2184,17 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
-                "userId": {
+                "workspaceId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 }
               },
-              "foreignKeys": [
-                {
-                  "source": {
-                    "columns": [
-                      "userId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "UsagePeriod"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "User"
-                  }
-                }
-              ],
+              "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
                 "columns": [
-                  "userId",
+                  "workspaceId",
                   "periodStart"
                 ]
               },
@@ -2337,7 +2293,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6d0afcf26069873fb548520bb9b28105892295d7c05a2bac9b6be82baa6711c6"
+    "storageHash": "df132410ebfe20ae3b26e3dfdfb53b49a4a89394c9609449c59cf202fe6d7f4c"
   },
   "execution": {
     "executionHash": "c3d05dda84d0e93692e5a1a7fabd42b1197cad30fa380c587fc8fc4a8b06d399",
