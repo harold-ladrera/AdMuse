@@ -5,7 +5,10 @@
  */
 
 export type ImageRef = {
+  /** Signed URL, at most 1280 px wide. */
   src: string;
+  /** The same image at most 320 px wide. */
+  thumbSrc: string;
   alt: string;
   width: number;
   height: number;
@@ -14,7 +17,7 @@ export type ImageRef = {
 /** One generated image. Status moves queued, running, then succeeded or failed. */
 export type Variation =
   | { id: string; status: "queued" | "running" }
-  | { id: string; status: "succeeded"; image: ImageRef }
+  | { id: string; status: "succeeded"; image: ImageRef; downloadSrc: string }
   | { id: string; status: "failed"; reason: string; refunded: boolean };
 
 export type VariationStatus = Variation["status"];
@@ -24,6 +27,8 @@ export type Message = {
   role: "user" | "assistant";
   text: string;
   createdAt: string;
+  /** The product photo sent with this message. */
+  photo: ImageRef | null;
   variations: Variation[];
 };
 

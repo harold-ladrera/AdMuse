@@ -111,8 +111,8 @@ export function PreviewPanel({
         </Button>
         {selected ? (
           <a
-            href={selected.image.src}
-            download={`admuse-${selected.id}.png`}
+            // Cloudinary sends it as a file, so the page stays open.
+            href={selected.downloadSrc}
             className={buttonClasses({ variant: "action" })}
           >
             <Download aria-hidden strokeWidth={1.75} />

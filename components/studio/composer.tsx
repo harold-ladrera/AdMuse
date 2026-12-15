@@ -13,35 +13,57 @@ type ComposerProps = {
   onChange: (value: string) => void;
   /** Shows "12 / 500" under the field. */
   showCount?: boolean;
+  /** Send and Enter. Without it the composer only takes text. */
+  onSend?: () => void;
+  canSend?: boolean;
+  /** Opens the file picker. */
+  onAttach?: () => void;
+  /** Locks everything while a message is being saved. */
+  disabled?: boolean;
 };
 
-/**
- * The message box: attach, text, send. Until sending is built, attach and send are
- * disabled; typing works so the empty state's ideas and counter can be tried.
- */
-export function Composer({ label, placeholder, value, onChange, showCount }: ComposerProps) {
+/** The message box: attach, text, send. */
+export function Composer({
+  label,
+  placeholder,
+  value,
+  onChange,
+  showCount,
+  onSend,
+  canSend = false,
+  onAttach,
+  disabled = false,
+}: ComposerProps) {
+  const sendable = Boolean(onSend) && canSend && !disabled;
   return (
-    <div className="flex flex-col gap-1">
+    <form
+      className="flex flex-col gap-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (sendable) onSend?.();
+      }}
+    >
       <Input
         aria-label={label}
         appearance="strong"
         placeholder={placeholder}
         value={value}
         maxLength={PROMPT_MAX}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        leading={<IconButton icon={Plus} label="Attach a photo" appearance="bare" size="sm" className="-ml-2" disabled />}
-        trailing={<IconButton icon={SendHorizontal} label="Send" appearance="bare" size="sm" className="-mr-2" disabled />}
+        leading={<IconButton icon={Plus} label="Attach a photo" appearance="bare" size="sm" className="-ml-2" disabled={!onAttach || disabled} onClick={onAttach} />}
+        trailing={<IconButton type="submit" icon={SendHorizontal} label="Send" appearance="bare" size="sm" className="-mr-2" disabled={!sendable} />}
       />
       {showCount && (
         <p className="px-5 text-right font-mono text-caption text-ink-muted">
           {value.length} / {PROMPT_MAX}
         </p>
       )}
-    </div>
+    </form>
   );
 }
 
-/** The line under the toolbar while the studio is read only. */
+/** The line under the toolbar of an existing chat, which can't be continued yet. */
 export function ReadOnlyNote() {
   return <p className="text-caption text-ink-muted">Sending and generating aren&apos;t built yet.</p>;
 }

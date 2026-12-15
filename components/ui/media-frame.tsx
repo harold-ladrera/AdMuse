@@ -40,7 +40,17 @@ export function MediaFrame({
       )}
       style={aspectRatio ? { aspectRatio } : undefined}
     >
-      <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className="object-cover" />
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        priority={priority}
+        // Remote images are signed Cloudinary URLs, already sized. Next.js would
+        // keep its own copies of private photos on our server.
+        unoptimized={src.startsWith("https://")}
+        className="object-cover"
+      />
     </div>
   );
 }

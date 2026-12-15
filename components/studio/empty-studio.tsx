@@ -1,16 +1,19 @@
 "use client";
 
 import { Zap } from "lucide-react";
-import { useState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { startChat } from "@/app/studio/actions";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
 import { Tag } from "@/components/ui/tag";
 import { ChatToolbar } from "./chat-toolbar";
-import { Composer, ReadOnlyNote } from "./composer";
+import { Composer } from "./composer";
 import { PhoneBar } from "./phone-bar";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
 import { UploadBox } from "./upload-box";
+import { usePhotoUpload } from "./use-photo-upload";
 
 const COUNTS = [
   { value: "2", label: "2" },
@@ -30,6 +33,51 @@ const noop = () => {};
 export function EmptyStudio() {
   const [count, setCount] = useState("2");
   const [prompt, setPrompt] = useState("");
+  const { photo, error: photoError, pick, clear, retry } = usePhotoUpload();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, startSaving] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Next.js keeps this page mounted but hidden after it opens the new chat,
+  // which runs effect cleanups. Empty the form then, so New chat starts fresh.
+  const saved = useRef(false);
+  const resetForm = useRef(() => {});
+  useEffect(() => {
+    resetForm.current = () => {
+      clear();
+      setPrompt("");
+      setCount("2");
+    };
+  });
+  useEffect(
+    () => () => {
+      if (!saved.current) return;
+      saved.current = false;
+      resetForm.current();
+    },
+    [],
+  );
+
+  const uploadId = photo?.uploadId ?? null;
+  const ready = uploadId !== null && prompt.trim().length > 0;
+
+  function generate() {
+    if (!uploadId || !ready || saving) return;
+    setSaveError(null);
+    startSaving(async () => {
+      saved.current = true;
+      try {
+        const result = await startChat({ uploadId, prompt });
+        saved.current = false;
+        setSaveError(result.error);
+      } catch (error) {
+        // Opening the saved chat arrives here as a redirect.
+        unstable_rethrow(error);
+        saved.current = false;
+        setSaveError("We couldn't save your chat. Try again in a moment.");
+      }
+    });
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -48,7 +96,15 @@ export function EmptyStudio() {
               </p>
             </div>
 
-            <UploadBox />
+            <UploadBox
+              photo={photo}
+              error={photoError}
+              onPick={pick}
+              onRemove={clear}
+              onRetry={retry}
+              inputRef={fileInput}
+              disabled={saving}
+            />
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <h3 className="font-mono text-label uppercase text-ink-muted">Variations</h3>
@@ -60,7 +116,7 @@ export function EmptyStudio() {
               <h3 className="font-mono text-label uppercase text-ink-muted">Ideas</h3>
               <div className="flex flex-wrap gap-2">
                 {IDEAS.map((idea) => (
-                  <Button key={idea.label} variant="ghost" size="sm" onClick={() => setPrompt(idea.prompt)}>
+                  <Button key={idea.label} variant="ghost" size="sm" disabled={saving} onClick={() => setPrompt(idea.prompt)}>
                     {idea.label}
                   </Button>
                 ))}
@@ -68,9 +124,27 @@ export function EmptyStudio() {
             </div>
 
             <div className="sticky bottom-0 mt-auto -mx-2 flex flex-col gap-4 bg-surface px-2 pb-2 md:static md:pb-0">
-              <Composer label="Describe your ad" placeholder="Describe your ad…" value={prompt} onChange={setPrompt} showCount />
-              <ChatToolbar />
-              <ReadOnlyNote />
+              <Composer
+                label="Describe your ad"
+                placeholder="Describe your ad…"
+                value={prompt}
+                onChange={setPrompt}
+                showCount
+                onSend={generate}
+                canSend={ready}
+                onAttach={() => fileInput.current?.click()}
+                disabled={saving}
+              />
+              <ChatToolbar onGenerate={generate} canGenerate={ready} generating={saving} />
+              {saveError ? (
+                <p role="alert" className="text-caption text-danger">
+                  {saveError}
+                </p>
+              ) : (
+                <p className="text-caption text-ink-muted">
+                  Generate saves your chat for now. Making ads isn&apos;t built yet, so it costs nothing.
+                </p>
+              )}
             </div>
           </div>
         </StudioPanel>

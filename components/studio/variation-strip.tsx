@@ -39,7 +39,7 @@ export function VariationStrip({ name, label, variations, selectedId, onSelect, 
                 className="sr-only"
               />
               <MediaFrame
-                src={variation.image.src}
+                src={variation.image.thumbSrc}
                 alt={`Variation ${index + 1}. ${variation.image.alt}`}
                 sizes={sizes}
                 selected={selectedId === variation.id}

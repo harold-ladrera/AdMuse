@@ -3,19 +3,22 @@
  *
  *   npx tsx prisma/seed.ts     (reads SEED_USER_ID from .env)
  *
- * It only adds, in one transaction, and only to an account with no data yet,
- * so running it again changes nothing. The photos are local placeholders in
- * public/studio-samples/ and don't exist in Cloudinary.
+ * The placeholder photos in public/studio-samples/ go to Cloudinary first, as
+ * private files, and then the rows are added in one transaction. An account
+ * that already has data gets no new rows: only sample rows from before uploads
+ * existed are pointed at their Cloudinary file. Running it again changes nothing.
  */
 import "dotenv/config";
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { z } from "zod";
+import { getCloudinary, withTimeout } from "../lib/cloudinary/client";
+import { uploadPublicId, type UploadedPhoto } from "../lib/cloudinary/uploads";
 import { db } from "./db";
 
 type SampleJob = {
   status: "queued" | "running" | "succeeded" | "failed";
   /** The finished ad, when it succeeded. */
-  ad?: keyof typeof photos;
+  ad?: PhotoName;
   failureCode?: "provider_refused" | "timed_out";
 };
 
@@ -29,25 +32,24 @@ type SampleMessage = {
 type SampleChat = {
   key: string;
   title: string;
-  photo: keyof typeof photos;
+  photo: PhotoName;
   messages: SampleMessage[];
 };
 
-/** Pixel sizes of the files in public/studio-samples/. */
-const photos = {
-  "product-perfume": [1254, 1254],
-  "product-sneaker": [1448, 1086],
-  "product-headphones": [1448, 1086],
-  "product-skincare": [640, 640],
-  "product-coffee": [1448, 1086],
-  "ad-perfume": [1122, 1402],
-  "ad-sneaker": [1122, 1402],
-  "ad-headphones": [1122, 1402],
-  "ad-skincare": [1122, 1402],
-  "ad-coffee": [1122, 1402],
-  "var-2": [131, 144],
-  "var-3": [131, 144],
-} as const;
+/** The files in public/studio-samples/. */
+type PhotoName =
+  | "product-perfume"
+  | "product-sneaker"
+  | "product-headphones"
+  | "product-skincare"
+  | "product-coffee"
+  | "ad-perfume"
+  | "ad-sneaker"
+  | "ad-headphones"
+  | "ad-skincare"
+  | "ad-coffee"
+  | "var-2"
+  | "var-3";
 
 const PERIOD_START = "2026-12-01";
 
@@ -148,20 +150,72 @@ function sampleId(userId: string, name: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** The columns that describe a photo. lib/data/studio.ts turns the public id into the local file. */
-function photoColumns(assetId: string, name: keyof typeof photos) {
-  const [width, height] = photos[name];
-  return {
-    publicId: `samples/${assetId}/${name}`,
-    cloudinaryAssetId: `sample-${assetId}`,
-    width,
-    height,
-    format: "png",
-    bytes: statSync(`public/studio-samples/${name}.png`).size,
-  };
+type SamplePhoto = { assetId: string; name: PhotoName; publicId: string };
+
+/** Every photo and ad in the sample chats, with the place a real one would have in Cloudinary. */
+function samplePhotos(userId: string): SamplePhoto[] {
+  return chats.flatMap((chat) => {
+    const photoId = sampleId(userId, `${chat.key}/photo`);
+    const ads = chat.messages.flatMap((message, index) =>
+      (message.jobs ?? []).flatMap((job, jobIndex) => {
+        const name = `${chat.key}/message-${index}/job-${jobIndex}`;
+        if (!job.ad) return [];
+        return [{ assetId: sampleId(userId, `${name}/ad`), name: job.ad, publicId: `generations/${sampleId(userId, name)}` }];
+      }),
+    );
+    return [{ assetId: photoId, name: chat.photo, publicId: uploadPublicId(userId, photoId) }, ...ads];
+  });
+}
+
+const uploadResultSchema = z.object({
+  asset_id: z.string(),
+  public_id: z.string(),
+  width: z.number(),
+  height: z.number(),
+  format: z.string(),
+  bytes: z.number(),
+});
+
+/** Uploads one sample as a private file. A file that is already there is kept and returned. */
+async function uploadSample({ name, publicId }: SamplePhoto): Promise<UploadedPhoto> {
+  const result = await withTimeout(
+    getCloudinary().sdk.uploader.upload(`public/studio-samples/${name}.png`, {
+      public_id: publicId,
+      asset_folder: publicId.slice(0, publicId.lastIndexOf("/")),
+      resource_type: "image",
+      type: "authenticated",
+      overwrite: false,
+    }),
+    60_000,
+  );
+  const { asset_id, public_id, width, height, format, bytes } = uploadResultSchema.parse(result);
+  return { publicId: public_id, cloudinaryAssetId: asset_id, width, height, format, bytes };
+}
+
+/** Points sample rows from before uploads existed at their real file. Returns how many it changed. */
+async function moveOldSamples(userId: string): Promise<number> {
+  const rows = await db.orm.public.Asset.where({ userId }).select("id", "publicId").all();
+  const old = new Set(rows.filter((row) => row.publicId.startsWith("samples/")).map((row) => row.id));
+  const samples = samplePhotos(userId).filter((sample) => old.has(sample.assetId));
+  for (const sample of samples) {
+    const uploaded = await uploadSample(sample);
+    await db.orm.public.Asset.where({ id: sample.assetId, userId }).update(uploaded);
+  }
+  return samples.length;
 }
 
 async function seed(userId: string): Promise<boolean> {
+  if (await db.orm.public.User.first({ id: userId })) return false;
+
+  // Uploads finish before the transaction opens.
+  const uploaded = new Map<string, UploadedPhoto>();
+  for (const sample of samplePhotos(userId)) uploaded.set(sample.assetId, await uploadSample(sample));
+  const photoColumns = (assetId: string) => {
+    const photo = uploaded.get(assetId);
+    if (!photo) throw new Error(`Sample photo ${assetId} wasn't uploaded.`);
+    return photo;
+  };
+
   return db.transaction(async (tx) => {
     const { User, UsagePeriod, Chat, Message, Asset, Generation, CreditEntry } = tx.orm.public;
     if (await User.first({ id: userId })) return false;
@@ -176,7 +230,7 @@ async function seed(userId: string): Promise<boolean> {
       const photoId = sampleId(userId, `${chat.key}/photo`);
       const createdAt = new Date(chat.messages[0].at);
       await Chat.create({ id: chatId, userId, title: chat.title, createdAt, updatedAt: new Date(chat.messages.at(-1)!.at) });
-      await Asset.create({ id: photoId, userId, chatId, kind: "upload", createdAt, ...photoColumns(photoId, chat.photo) });
+      await Asset.create({ id: photoId, userId, chatId, kind: "upload", createdAt, ...photoColumns(photoId) });
 
       let selectedAssetId: string | null = null;
       let prompt = "";
@@ -226,7 +280,7 @@ async function seed(userId: string): Promise<boolean> {
 
           if (job.ad) {
             const adId = sampleId(userId, `${name}/ad`);
-            await Asset.create({ id: adId, userId, chatId, kind: "generated", generationId, createdAt: jobCreatedAt, ...photoColumns(adId, job.ad) });
+            await Asset.create({ id: adId, userId, chatId, kind: "generated", generationId, createdAt: jobCreatedAt, ...photoColumns(adId) });
             selectedAssetId ??= adId;
           }
         }
@@ -241,8 +295,12 @@ async function main() {
   if (process.env.NODE_ENV === "production") throw new Error("The seed is for development only.");
   const userId = process.env.SEED_USER_ID;
   if (!userId?.startsWith("user_")) throw new Error("Set SEED_USER_ID in .env to a Clerk user id (user_…).");
-  const added = await seed(userId);
-  console.log(added ? `Added ${chats.length} sample chats.` : "This account already has data, so nothing was added.");
+  if (await seed(userId)) {
+    console.log(`Added ${chats.length} sample chats.`);
+    return;
+  }
+  const moved = await moveOldSamples(userId);
+  console.log(`This account already has data, so no chats were added. Sample photos moved to Cloudinary: ${moved}.`);
 }
 
 main()

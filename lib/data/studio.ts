@@ -7,29 +7,23 @@
  * a random id for every query, and Next.js refuses that while prerendering.
  */
 import { io } from "next/cache";
+import { signedDownloadUrl, signedImageUrl } from "@/lib/cloudinary/urls";
+import { shorten } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
 import { db } from "@/prisma/db";
 import type { ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
 
 type PhotoRow = { publicId: string; width: number; height: number };
 
-/**
- * Placeholder photos have ids like `samples/<asset id>/ad-perfume` and live in
- * public/studio-samples/. The uploads plan replaces this with signed
- * Cloudinary links.
- */
-function photoSrc(publicId: string): string {
-  const sample = /^samples\/[^/]+\/([a-z0-9-]+)$/.exec(publicId);
-  if (!sample) throw new Error("Only sample photos can be shown until uploads are built.");
-  return `/studio-samples/${sample[1]}.png`;
-}
-
+/** Signs the URLs of a photo whose owner the query has already checked. */
 function toImage(photo: PhotoRow, alt: string): ImageRef {
-  return { src: photoSrc(photo.publicId), alt, width: photo.width, height: photo.height };
-}
-
-function shorten(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+  return {
+    src: signedImageUrl(photo.publicId, "large"),
+    thumbSrc: signedImageUrl(photo.publicId, "thumb"),
+    alt,
+    width: photo.width,
+    height: photo.height,
+  };
 }
 
 /** The sentence for each Generation.failureCode. */
@@ -43,7 +37,7 @@ type JobRow = {
   status: "queued" | "running" | "succeeded" | "failed";
   prompt: string;
   failureCode: string | null;
-  results: PhotoRow[];
+  results: Array<PhotoRow & { format: string }>;
 };
 
 function toVariation(job: JobRow): Variation {
@@ -54,7 +48,12 @@ function toVariation(job: JobRow): Variation {
     case "succeeded": {
       const ad = job.results[0];
       if (!ad) throw new Error(`Generation ${job.id} succeeded but has no image.`);
-      return { id: job.id, status: "succeeded", image: toImage(ad, `Ad for: ${shorten(job.prompt, 100)}`) };
+      return {
+        id: job.id,
+        status: "succeeded",
+        image: toImage(ad, `Ad for: ${shorten(job.prompt, 100)}`),
+        downloadSrc: signedDownloadUrl(ad.publicId, ad.format, `admuse-${job.id}`),
+      };
     }
     case "failed":
       return {
@@ -110,7 +109,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
           job
             .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
             .select("id", "status", "prompt", "failureCode", "retryOfId")
-            .include("results", (asset) => asset.select("id", "publicId", "width", "height")),
+            .include("results", (asset) => asset.select("id", "publicId", "width", "height", "format")),
         ),
     )
     .first();
@@ -133,6 +132,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
       role: message.role,
       text: message.text,
       createdAt: message.createdAt.toISOString(),
+      photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
       variations: message.generations.filter((job) => !retried.has(job.id)).map(toVariation),
     })),
   };

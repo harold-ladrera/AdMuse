@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth.mjs",
+    "check:uploads": "tsx scripts/check-uploads.ts",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

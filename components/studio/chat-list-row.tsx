@@ -32,7 +32,7 @@ export function ChatListRow({ chat }: ChatListRowProps) {
         >
           {chat.thumbnail ? (
             <MediaFrame
-              src={chat.thumbnail.src}
+              src={chat.thumbnail.thumbSrc}
               alt=""
               sizes="64px"
               radius="md"

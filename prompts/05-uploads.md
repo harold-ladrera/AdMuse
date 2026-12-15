@@ -100,11 +100,11 @@ Existing components and tokens only. No new tokens.
 
 - [x] 1. Add `cloudinary` 2.11.0 and `lib/cloudinary/{client,uploads,urls}.ts`. Test the two unclear points from Context with one small file, then delete it. (check: a signed resized URL gives 200, unsigned gives 401 or 404, and changing `type` breaks the signature)
 - [x] 2. If step 1 disproves either point, stop and ask before going on. (check: the results are written here) Both hold: signed resized URLs give 200 and unsigned ones 401, and changing or dropping `type` gives 401 Invalid Signature.
-- [ ] 3. `lib/data/chats.ts` (save the chat) and `app/studio/actions.ts` (`createUpload`, `startChat`). (check: `npm run check:auth` counts 2 actions)
-- [ ] 4. `scripts/check-uploads.ts` and `npm run check:uploads`. (check: every line under Verification passes)
+- [x] 3. `lib/data/chats.ts` (save the chat) and `app/studio/actions.ts` (`createUpload`, `startChat`). (check: `npm run check:auth` counts 2 actions)
+- [x] 4. `scripts/check-uploads.ts` and `npm run check:uploads`. (check: every line under Verification passes)
 - [ ] 5. The upload box, Generate and the error states. (check: upload and save in the browser as the Clerk test user)
 - [ ] 6. Signed URLs in `lib/data/studio.ts`, `unoptimized` images, the download URL, and the photo under the message. (check: every studio image comes from `/image/authenticated/s--…`)
-- [ ] 7. Change the seed to upload the sample files first, then save rows, and to update rows that still have placeholder ids. Run it on the user's account. (check: 0 rows with `samples/` ids, and all five chats look the same)
+- [x] 7. Change the seed to upload the sample files first, then save rows, and to update rows that still have placeholder ids. Run it on the user's account. (check: 0 rows with `samples/` ids, and all five chats look the same)
 - [ ] 8. Run everything under Verification, then close out.
 
 ## Files

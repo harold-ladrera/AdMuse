@@ -3,6 +3,7 @@
 import { Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/cx";
+import { MediaFrame } from "@/components/ui/media-frame";
 import { Tag } from "@/components/ui/tag";
 import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
 import { ChatToolbar } from "./chat-toolbar";
@@ -70,6 +71,9 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                   createdAt={message.createdAt}
                   timeLabel={message.timeLabel}
                 >
+                  {message.photo && (
+                    <MediaFrame src={message.photo.thumbSrc} alt={message.photo.alt} sizes="128px" className="size-32" />
+                  )}
                   {message.variations.length > 0 && (
                     <VariationStrip
                       name={`variation-${message.id}`}

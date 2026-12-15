@@ -23,3 +23,8 @@ export function formatChatDate(iso: string, now: Date) {
   const sameDay = date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
   return sameDay ? timeFormat.format(date) : dayFormat.format(date);
 }
+
+/** Cuts long text to `max` characters, ending in "…". */
+export function shorten(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
