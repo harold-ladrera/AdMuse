@@ -62,7 +62,7 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 - **Plans.** Clerk Billing owns them. The plans are `free` and `pro`, and the Pro features are `four_variations`, `hd_download` and `full_history`. `lib/entitlements.ts` is the only code that knows plan keys, and it turns `has()` into numbers from `lib/plans.ts`. Everything else asks for entitlements.
 - **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration. The studio reads `lib/data/studio.ts` (sample data, owned by whoever is signed in, until the database plan), and components import only `lib/data/studio-types.ts`, so the swap is one file.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
-- **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
+- **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue, and `CreditEntry` is the ledger, separate so the record of charges outlives an erased chat. Every change to `used` adds its entry in the same transaction. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
 - **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else.
 
@@ -70,9 +70,9 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 
 Correctness rests on these. Never break one without asking. Every plan says which ones it touches.
 
-1. **Ownership.** Every read and write of user data filters by the caller's `userId`. Not yours and not found look the same, a 404. With Cache Components a not-found inside Suspense streams as 200 with `noindex`, so both must render identically, and a real 404 needs a check in `proxy.ts`.
+1. **Ownership.** Every read and write of user data filters by the caller's `userId`. Not yours, deleted and not found look the same, a 404. With Cache Components a not-found inside Suspense streams as 200 with `noindex`, so both must render identically, and a real 404 needs a check in `proxy.ts`.
 2. **Credits move only in a transaction**, together with the job rows they pay for. Use a conditional increment (`used + cost <= limit`), never read first and write later.
-3. **Idempotency.** Every paid job has a unique `idempotencyKey`. A repeat returns the existing job (catch the unique violation, SQL state 23505) and charges nothing.
+3. **Idempotency.** Every paid job has an `idempotencyKey`, unique per user so one user's key never collides with another's. A repeat returns the existing job (catch the unique violation, SQL state 23505) and charges nothing.
 4. **Status moves forward only.** The order is queued, then running, then succeeded or failed. Each transition is a compare and set (`updateMany` with the expected status), and 0 rows means someone else did it. Failing refunds in the same transaction.
 5. **No transaction across a network call.** Run a transaction, then the external call, then another transaction.
 6. **Asset pixels are immutable.** Edits create a new `Asset` with `parentId`. Only cheap presentation data changes in place, which means `Chat.selectedAssetId` and an asset's headline.
@@ -91,7 +91,7 @@ Correctness rests on these. Never break one without asking. Every plan says whic
 ## Rules
 
 - Secrets live in `.env` (ignored by git) and are named in `.env.example`. Only `NEXT_PUBLIC_` values reach the browser.
-- Every server action and route handler starts with `requireUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints.
+- Every server action and route handler starts with `requireUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints. The one exception is the Clerk webhook, which verifies Clerk's signature instead because it has no session.
 - Prompts can be up to 500 characters. Uploads can be JPG, PNG or WebP up to 10 MB.
 - Raw SQL goes only through the `db.raw.sql` builder, and never from strings you join yourself.
 - Ask before adding a dependency or service, changing a schema that holds data, deleting data, resetting the database or deploying.

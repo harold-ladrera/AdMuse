@@ -1,0 +1,191 @@
+# AdMuse data model
+
+Agreed on 2026-12-15. Change it only with the user, and with a migration.
+
+## Diagram
+
+```mermaid
+erDiagram
+    User ||--o{ Chat : owns
+    User ||--o{ UsagePeriod : "uses per month"
+    Chat ||--|{ Message : contains
+    Chat ||--o{ Asset : holds
+    Chat |o--o| Asset : "selected ad"
+    Message }o--o| Asset : "photo used"
+    Message ||--o{ Generation : shows
+    Asset ||--o{ Generation : "is source of"
+    Generation |o--o| Asset : "makes"
+    Asset |o--o{ Asset : "parent of"
+    Generation |o--o| Generation : "retried by"
+    UsagePeriod ||--o{ Generation : "is charged for"
+    UsagePeriod ||--o{ CreditEntry : "is explained by"
+
+    User {
+        text id PK "Clerk user id"
+        timestamptz createdAt
+        timestamptz deletedAt "null unless being erased"
+    }
+    Chat {
+        uuid id PK
+        text userId FK
+        text title
+        uuid selectedAssetId FK "nullable"
+        timestamptz createdAt
+        timestamptz updatedAt "last activity"
+        timestamptz deletedAt "nullable"
+    }
+    Message {
+        uuid id PK
+        uuid chatId FK
+        int position "unique in the chat"
+        text role "user or assistant"
+        text text
+        uuid photoAssetId FK "nullable"
+        timestamptz createdAt
+    }
+    Asset {
+        uuid id PK
+        text userId FK
+        uuid chatId FK
+        text kind "upload or generated"
+        uuid generationId FK "unique, null for uploads"
+        uuid parentId FK "nullable"
+        text publicId UK
+        text cloudinaryAssetId UK
+        int width
+        int height
+        text format
+        int bytes
+        text headline "nullable"
+        text headlinePosition "top, middle, bottom"
+        timestamptz createdAt
+    }
+    Generation {
+        uuid id PK
+        text userId FK
+        uuid chatId FK
+        uuid messageId FK
+        uuid sourceAssetId FK
+        uuid retryOfId FK "unique, nullable"
+        text action
+        text prompt
+        text status
+        text failureCode "nullable"
+        text providerTaskId UK "nullable"
+        text idempotencyKey "unique per user"
+        int cost
+        date periodStart FK
+        timestamptz createdAt
+        timestamptz startedAt "nullable"
+        timestamptz finishedAt "nullable"
+    }
+    UsagePeriod {
+        text userId PK, FK
+        date periodStart PK "first day, UTC"
+        int used
+    }
+    CreditEntry {
+        uuid id PK
+        text userId FK
+        date periodStart FK
+        int amount "charge above 0, refund below 0"
+        text reason "charge or refund"
+        uuid generationId "plain value, not a foreign key"
+        timestamptz createdAt
+    }
+```
+
+## Not stored
+
+Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudinary), square and 4 by 5 crops and downloads (signed links).
+
+## User
+
+- Added with the first write, so signing in alone stores nothing.
+- `deletedAt` blocks new work while the account is being erased.
+
+## Chat
+
+- Created with its first message, so there are no empty chats.
+- The title starts as the first prompt cut to about 60 characters. The user can rename it.
+- `updatedAt` changes when a message is sent, not on a rename. The list is newest first.
+- `selectedAssetId` is a generated ad from the same chat. The first finished ad fills it when empty; after that only the user changes it.
+- A chat with `deletedAt` behaves exactly like one that doesn't exist.
+
+## Message
+
+- The user's message and AdMuse's reply are saved together.
+- `position` sets the order. Sending updates the Chat row first, which locks it, so two tabs can't take the same position.
+- User text is 1 to 500 characters. Replies are short fixed lines written by the app. There is no text AI.
+- `photoAssetId` is the upload used by that message. A chat's first message needs one. The latest photo carries on until replaced, and the chat list shows the first.
+- Button jobs (Background, Remove, 16 by 9) also add a message pair, such as "Resize to 16:9". Messages are never edited.
+
+## Asset
+
+- Pixels never change. Only `headline` and `headlinePosition` change in place. Both are filled or both empty, only on generated images, with at most 80 characters.
+- `generationId` is filled exactly when `kind` is `generated`. Because it is unique, a job makes at most one image.
+- A photo belongs to one chat. Its row is saved when the message is sent, after the server confirms the file with Cloudinary. A cleanup removes files that were uploaded but never sent.
+- **Versions.** A change makes a new Asset whose `parentId` is the ad it came from. It is empty for uploads and first ads. Users can edit from any version, so versions form a tree. The headline is copied to the new version, and the copies are then independent.
+
+## Generation
+
+- One row is one image. It is the job queue. The record of charges is CreditEntry.
+- `action` is `generate`, `edit`, `background`, `remove` or `fill`. The source is a product photo for `generate` and an ad for the others.
+- `status` goes queued, running, then succeeded or failed, and never back. `failureCode` is filled exactly when failed, and the app turns it into a sentence.
+- "Try again" adds a new job in the same message with `retryOfId` set, and the screen shows only the latest attempt. A job can be retried once, only if it failed, and a retry is charged like any job.
+- Only one `fill` per source image may exist that hasn't failed.
+
+## UsagePeriod
+
+- One row per user per UTC month, added with the month's first job. No row means 0 used, so nothing needs resetting.
+- The limit isn't stored. Upgrading raises it at once and keeps `used`. After a downgrade, a user over the limit waits for next month.
+
+## CreditEntry
+
+- The ledger: one row for every charge and every refund. Rows are only added, never changed, and are removed only when the account is erased.
+- It is separate from Generation because a job belongs to its chat and goes with it, while the record of a charge must outlive the chat.
+- `amount` is the job's `cost` for a charge and minus that for a refund. `periodStart` is the month of the original charge, for both.
+- `generationId` is a plain value with no foreign key, so it survives the job being erased.
+- `reason` can gain values such as `purchase` or `goodwill` later. Credit packs still need their own design, because `used` and the monthly limit don't cover bought credits.
+
+## Credits
+
+1. In one transaction, save the messages, add the cost to `used` only if `used + cost <= limit` (one SQL statement), and add the jobs with one `charge` entry each.
+2. Call Cloudinary only after it commits.
+3. A failure marks the job failed and subtracts its cost from its own `periodStart` month and adds a `refund` entry, in one transaction.
+
+- **Not enough left:** nothing is made or charged, and the app says how many are left.
+- **Repeats:** `idempotencyKey` is unique per user, and each variation has its own key. A repeat hits the unique rule, rolls back, and returns the existing jobs. Before answering "not enough left", look for the key, because the first click may have spent the last credits.
+- **Failed always means refunded**, so there is no refund column.
+- **Self check:** `used` equals the sum of `amount` in that user's entries for that month. This works for every month, even after chats are erased. Jobs that still exist are checked too: each has one charge, and a refund exactly when it failed.
+
+## Deleting
+
+- **Chat.** Hidden at once, and spent credits are not returned. Running jobs finish or refund as normal. 35 days after `deletedAt`, a cleanup removes the Cloudinary files and then the rows. The wait is only there so support can undo a mistake, and it can be shortened freely, as long as running jobs have finished. Credit entries stay. The delete dialog says files are kept for about a month.
+- **Account.** Clerk removes the sign in and sends a signed `user.deleted` webhook, which sets `User.deletedAt`. The cleanup waits a few minutes so running jobs can end and old sessions expire, then removes every file and then every row, credit entries included. There is no undo.
+- Files always go before rows, because rows are the only list of files. Include `generations/<id>` for every job, even failed ones, because a late result may exist. Cleanup is safe to run again after a partial failure.
+- **Accepted risk:** deleting an account and signing up again gives 10 new free generations.
+
+## What the database enforces
+
+| Rule | How |
+|---|---|
+| Linked rows share one chat | Foreign keys that include `chatId`: Chat to selected Asset, Message to photo, Asset to parent and Generation, Generation to Message, source and retried job |
+| Linked rows share one owner | Asset and Generation reference Chat by (`chatId`, `userId`) |
+| One position per chat | Unique (`chatId`, `position`) |
+| No double jobs | Unique (`userId`, `idempotencyKey`) |
+| One image per job, one retry per job | Unique `generationId`, unique `retryOfId` |
+| One charge and one refund per job | Unique (`generationId`, `reason`) on CreditEntry |
+| One live fill per image | Unique `sourceAssetId` where `action = 'fill'` and `status <> 'failed'` |
+| Valid values | Checks on `role`, `kind`, `action`, `status`, `reason` and `headlinePosition`, plus `used >= 0`, `cost > 0`, `amount` above 0 for a charge and below 0 for a refund, `periodStart` is day 1, text lengths, and the "filled exactly when" rules |
+
+The code enforces the rest: the selected Asset is generated, a message photo is an upload, jobs attach to assistant messages, only failed jobs are retried, and status moves forward.
+
+**Indexes:** Chat (`userId`, `updatedAt` descending) where not deleted, Chat (`deletedAt`) where deleted, Asset (`chatId`), Generation (`messageId`), CreditEntry (`userId`, `periodStart`), and Generation (`status`, `createdAt`) where queued or running.
+
+## For the plans that build this
+
+- **Database:** some tables point at each other (Chat and Asset, Asset and Generation). Prove on a real database that Prisma 8 supports these multi-column foreign keys and that erasing a chat and a user works.
+- **Database:** replace the sample reply "Prefer any specific style or mood?", because replies are fixed lines.
+- **Account deletion:** the webhook has no signed in user, so it verifies Clerk's signature instead of calling `requireUserId()`. `proxy.ts` and `check:auth` each need an exception for that one route.
+- **Billing:** decide how much history Free users see (`full_history`). It filters what is shown and needs no column.
