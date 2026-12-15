@@ -4,7 +4,7 @@ import { Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { editAd, retryVariation, selectAd, sendPrompt, type ActionResult } from "@/app/studio/actions";
+import { editAd, extendAd, retryVariation, saveHeadline, selectAd, sendPrompt, type ActionResult } from "@/app/studio/actions";
 import { useTabReturn } from "@/components/account/use-tab-return";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -12,11 +12,12 @@ import { MediaFrame } from "@/components/ui/media-frame";
 import { Tag } from "@/components/ui/tag";
 import { EDITS, type EditAction } from "@/lib/actions/edits";
 import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
+import type { Headline } from "@/lib/headline";
 import { ChatToolbar } from "./chat-toolbar";
 import { Composer, PROMPT_MAX } from "./composer";
 import { Message, type Sender } from "./message";
 import { PhoneBar, type PhoneView } from "./phone-bar";
-import { PreviewPanel, type PreviewState, type Ratio } from "./preview-panel";
+import { PreviewPanel, type PreviewState, type PreviewTool, type Ratio } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
 import { isLive, useLiveVariations } from "./use-live-variations";
 import { VariationStrip } from "./variation-strip";
@@ -53,8 +54,10 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
 
   const messages = useLiveVariations(chat.messages);
   const allVariations = messages.flatMap((m) => m.variations);
-  const firstDone = allVariations.find((v) => v.status === "succeeded")?.id ?? null;
-  const latestMessage = messages.findLast((m) => m.variations.length > 0);
+  // A 16 by 9 image is a size of its ad, so it never counts as an ad here.
+  const ads = allVariations.filter((v) => !v.wideOf);
+  const firstDone = ads.find((v) => v.status === "succeeded")?.id ?? null;
+  const latestMessage = messages.findLast((m) => m.variations.some((v) => !v.wideOf));
   const latest = latestMessage?.variations ?? [];
   const generating = allVariations.some(isLive);
 
@@ -67,43 +70,55 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
   );
   const [followedId, setFollowedId] = useState(latestMessage?.id);
   const latestDone = latest.find((v) => v.status === "succeeded")?.id ?? null;
+  const [ratio, setRatio] = useState<Ratio>("original");
   // The last finished ad we saw, so a new version is shown once and going back to its source works.
   const [seenDone, setSeenDone] = useState(latestDone);
   if (latestDone !== seenDone) {
     setSeenDone(latestDone);
     // The server makes the same choice when it saves the version.
-    if (latestDone !== null && changesAdId !== null && selectedId === changesAdId) setSelectedId(latestDone);
+    if (latestDone !== null && changesAdId !== null && selectedId === changesAdId) {
+      setSelectedId(latestDone);
+      // It has no 16 by 9 image yet, and that offer would hide the new version.
+      if (ratio === "16:9") setRatio("original");
+    }
   }
   if (latestMessage && latestMessage.id !== followedId) {
     setFollowedId(latestMessage.id);
-    if (!changesAdId) setSelectedId(null);
+    if (!changesAdId) {
+      setSelectedId(null);
+      if (ratio === "16:9") setRatio("original");
+    }
   } else if (selectedId === null && latestDone !== null) {
     setSelectedId(latestDone);
   }
-  const [ratio, setRatio] = useState<Ratio>("original");
-  const [resizeOpen, setResizeOpen] = useState(false);
+  const wide = allVariations.findLast((v) => v.wideOf !== null && v.wideOf === selectedId) ?? null;
+  const [tool, setTool] = useState<PreviewTool | null>(null);
   const [view, setView] = useState<PhoneView>("chat");
   const [draft, setDraft] = useState("");
   const [pill, setPill] = useState<EditAction | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const selected = allVariations.find((v) => v.id === selectedId && v.status === "succeeded");
+  const selected = ads.find((v) => v.id === selectedId && v.status === "succeeded");
   const source = selected?.status === "succeeded" ? selected : null;
   // Without an ad to change there is only Generate.
   const mode = source ? pill : null;
   const promptMax = mode ? EDITS[mode].promptMax : PROMPT_MAX;
   const [actionError, setActionError] = useState<string | null>(null);
+  // Shown in the preview, because phones show only one of the two panels.
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [sending, startSending] = useTransition();
   const [retrying, startRetrying] = useTransition();
+  const [extending, startExtending] = useTransition();
+  const [savingHeadline, startSavingHeadline] = useTransition();
   // Kept until the send succeeds, so sending the same text again can't make the ads twice.
   const requestId = useRef<string | null>(null);
 
-  async function run(action: () => Promise<ActionResult>): Promise<boolean> {
+  async function run(action: () => Promise<ActionResult>, showError = setActionError): Promise<boolean> {
     try {
       const result = await action();
-      if (!result.ok) setActionError(result.error);
+      if (!result.ok) showError(result.error);
       return result.ok;
     } catch {
-      setActionError("We couldn't reach AdMuse. Try again in a moment.");
+      showError("We couldn't reach AdMuse. Try again in a moment.");
       return false;
     }
   }
@@ -136,13 +151,34 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
     if (next) inputRef.current?.focus();
   }
 
-  function retry(ids: string[]) {
+  function retry(ids: string[], showError = setActionError) {
     if (retrying) return;
-    setActionError(null);
+    showError(null);
     // The preview follows a new attempt of the latest ads.
     if (!changesAdId && latest.some((v) => ids.includes(v.id))) setSelectedId(null);
     startRetrying(async () => {
-      for (const generationId of ids) await run(() => retryVariation({ generationId }));
+      for (const generationId of ids) await run(() => retryVariation({ generationId }), showError);
+    });
+  }
+
+  /** Makes the ad's 16 by 9 image. Asking twice is safe: an ad gets only one. */
+  function extend() {
+    if (!source || extending) return;
+    setPreviewError(null);
+    const request = { chatId: chat.id, requestId: crypto.randomUUID(), adId: source.id };
+    startExtending(async () => {
+      await run(() => extendAd(request), setPreviewError);
+    });
+  }
+
+  function putHeadline({ text, position }: Headline): Promise<boolean> {
+    if (!source) return Promise.resolve(false);
+    const adId = source.id;
+    setPreviewError(null);
+    return new Promise((resolve) => {
+      startSavingHeadline(async () => {
+        resolve(await run(() => saveHeadline({ chatId: chat.id, adId, text, position }), setPreviewError));
+      });
     });
   }
 
@@ -164,11 +200,18 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
     requestId.current = null;
     setSelectedId(id);
     setActionError(null);
+    setPreviewError(null);
+    // Show the ad, not the offer to extend it.
+    if (ratio === "16:9" && !allVariations.some((v) => v.wideOf === id)) setRatio("original");
     void run(() => selectAd({ chatId: chat.id, adId: id }));
   }
 
+  /** A tile in the chat. A 16 by 9 tile opens its ad in that size. */
   function select(id: string) {
-    choose(id);
+    const wideOf = allVariations.find((v) => v.id === id)?.wideOf ?? null;
+    choose(wideOf ?? id);
+    if (wideOf) setRatio("16:9");
+    else if (ratio === "16:9") setRatio("original");
     setView("preview");
   }
 
@@ -199,7 +242,7 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
                       name={`variation-${message.id}`}
                       label="Choose a variation"
                       variations={message.variations}
-                      selectedId={selectedId}
+                      selectedId={ratio === "16:9" && wide ? wide.id : selectedId}
                       onSelect={select}
                       onRetry={(id) => retry([id])}
                       retrying={retrying}
@@ -245,7 +288,7 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
                 canEdit={source !== null && !generating && !sending}
                 canResize={firstDone !== null}
                 onResize={() => {
-                  setResizeOpen(true);
+                  setTool("resize");
                   setView("preview");
                 }}
               />
@@ -271,13 +314,20 @@ export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: b
           className={cx("overflow-y-auto", view === "chat" && "max-md:hidden")}
         >
           <PreviewPanel
-            variations={allVariations}
+            variations={ads}
             selectedId={selectedId}
             onSelect={choose}
             ratio={ratio}
             onRatioChange={setRatio}
-            resizeOpen={resizeOpen}
-            onToggleResize={() => setResizeOpen((open) => !open)}
+            wide={wide}
+            onExtend={extend}
+            extending={extending}
+            onRetryWide={() => wide && retry([wide.id], setPreviewError)}
+            onSaveHeadline={putHeadline}
+            savingHeadline={savingHeadline}
+            tool={tool}
+            onToggleTool={(next) => setTool((open) => (open === next ? null : next))}
+            error={previewError}
             state={previewState(latest)}
             onRetry={() => retry(latest.filter((v) => v.status === "failed").map((v) => v.id))}
             retrying={retrying}

@@ -1,37 +1,49 @@
 "use client";
 
-import { Crop, Download, ImageIcon, LoaderCircle, Pencil, RotateCcw, TriangleAlert, Clock, type LucideIcon } from "lucide-react";
+import { Crop, Download, ImageIcon, LoaderCircle, Pencil, RotateCcw, TriangleAlert, Type, Clock, type LucideIcon } from "lucide-react";
 import { Barcode } from "@/components/ui/barcode";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
 import { cx, focusRing } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
 import type { Variation } from "@/lib/data/studio-types";
+import type { Headline } from "@/lib/headline";
+import { HeadlineForm } from "./headline-form";
 import { VariationStrip } from "./variation-strip";
 
-export type Ratio = "original" | "1:1" | "4:5";
+export type Ratio = "original" | "1:1" | "4:5" | "16:9";
 
 const RATIOS = [
   { value: "original", label: "Original" },
   { value: "1:1", label: "1:1" },
   { value: "4:5", label: "4:5" },
-  // A paid generative fill (1 generation), built with jobs.
-  { value: "16:9", label: "16:9", note: "1 credit", disabled: true },
 ];
 
-const ratioValues: Record<Exclude<Ratio, "original">, number> = { "1:1": 1, "4:5": 4 / 5 };
+/** The row that is open under the preview. */
+export type PreviewTool = "headline" | "resize";
 
 /** What the preview shows when no variation is done yet. */
 export type PreviewState = "empty" | "queued" | "running" | "failed";
 
 type PreviewPanelProps = {
+  /** The chat's ads, without their 16 by 9 images. */
   variations: Variation[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   ratio: Ratio;
   onRatioChange: (ratio: Ratio) => void;
-  resizeOpen: boolean;
-  onToggleResize: () => void;
+  /** The selected ad's 16 by 9 image, once someone asked for it. */
+  wide?: Variation | null;
+  onExtend?: () => void;
+  extending?: boolean;
+  onRetryWide?: () => void;
+  /** Headline needs it. */
+  onSaveHeadline?: (headline: Headline) => Promise<boolean>;
+  savingHeadline?: boolean;
+  tool?: PreviewTool | null;
+  onToggleTool?: (tool: PreviewTool) => void;
+  /** Why the last headline or size didn't work. */
+  error?: string | null;
   /** Used only when no variation is selected. */
   state: PreviewState;
   /** Try again for every failed ad of the latest message. */
@@ -52,8 +64,15 @@ export function PreviewPanel({
   onSelect,
   ratio,
   onRatioChange,
-  resizeOpen,
-  onToggleResize,
+  wide = null,
+  onExtend,
+  extending = false,
+  onRetryWide,
+  onSaveHeadline,
+  savingHeadline = false,
+  tool = null,
+  onToggleTool,
+  error = null,
   state,
   onRetry,
   retrying,
@@ -63,20 +82,25 @@ export function PreviewPanel({
 }: PreviewPanelProps) {
   const done = variations.filter((v) => v.status === "succeeded").sort((a, b) => a.version - b.version);
   const selected = done.find((v) => v.id === selectedId);
+  const wideView = wide?.status === "succeeded" ? wide.original : null;
+  // What is on screen is what gets downloaded.
+  const view = !selected ? null : ratio === "16:9" ? wideView : ratio === "original" ? selected.original : (selected.crops?.[ratio] ?? null);
 
   return (
     <div className="flex flex-col gap-6 pt-6">
       <div className="flex gap-3">
         <div className="min-w-0 flex-1">
-          {selected ? (
+          {selected && view ? (
             <MediaFrame
-              src={selected.image.src}
-              alt={selected.image.alt}
+              src={view.src}
+              alt={selected.headline ? `${selected.image.alt}. Headline: ${selected.headline.text}` : selected.image.alt}
               sizes={IMAGE_SIZES}
               priority
-              aspectRatio={ratio === "original" ? selected.image.width / selected.image.height : ratioValues[ratio]}
+              aspectRatio={view.width / view.height}
               className="w-full"
             />
+          ) : selected ? (
+            <WideFrame wide={wide} onExtend={onExtend} extending={extending} canExtend={canEdit} onRetry={onRetryWide} retrying={retrying} />
           ) : (
             <PreviewPlaceholder state={state} onRetry={onRetry} retrying={retrying} />
           )}
@@ -88,6 +112,7 @@ export function PreviewPanel({
         <div className="-mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-caption text-ink-muted">
           <p>
             Version {selected.version}
+            {ratio !== "original" && ` · ${ratio}`}
             {selected.from && (
               <>
                 {" · from "}
@@ -112,17 +137,23 @@ export function PreviewPanel({
         </div>
       )}
 
-      {selected && resizeOpen && (
-        <div className="flex flex-col gap-2">
-          <ChoiceGroup
-            name="ratio"
-            label="Size"
-            options={RATIOS}
-            value={ratio}
-            onChange={(value) => onRatioChange(value as Ratio)}
-          />
-          <p className="text-caption text-ink-muted">Preview only. Downloads stay at the original size for now.</p>
-        </div>
+      {selected && onSaveHeadline && tool === "headline" && (
+        <HeadlineForm key={selected.id} saved={selected.headline} onSave={onSaveHeadline} saving={savingHeadline} />
+      )}
+      {selected && tool === "resize" && (
+        <ChoiceGroup
+          name="ratio"
+          label="Size"
+          // Choosing 16:9 spends nothing. The button in its frame does, the first time.
+          options={[...RATIOS, { value: "16:9", label: "16:9", note: wideView ? undefined : "1 generation" }]}
+          value={ratio}
+          onChange={(value) => onRatioChange(value as Ratio)}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-caption text-danger">
+          {error}
+        </p>
       )}
 
       {done.length > 0 && (
@@ -136,24 +167,32 @@ export function PreviewPanel({
         />
       )}
 
-      {/* Wraps when the three don't fit (phones, tablets); each grows to fill its row. */}
-      <div className="flex flex-wrap gap-3 *:flex-1">
+      <div className="grid grid-cols-2 gap-3">
         <Button variant="secondary" icon={Pencil} disabled={!selected || !canEdit} onClick={onEdit}>
           Edit
         </Button>
         <Button
           variant="secondary"
+          icon={Type}
+          disabled={!selected}
+          aria-expanded={selected ? tool === "headline" : undefined}
+          onClick={() => onToggleTool?.("headline")}
+        >
+          Headline
+        </Button>
+        <Button
+          variant="secondary"
           icon={Crop}
           disabled={!selected}
-          aria-expanded={selected ? resizeOpen : undefined}
-          onClick={onToggleResize}
+          aria-expanded={selected ? tool === "resize" : undefined}
+          onClick={() => onToggleTool?.("resize")}
         >
           Resize
         </Button>
-        {selected ? (
+        {view ? (
           <a
             // Cloudinary sends it as a file, so the page stays open.
-            href={selected.downloadSrc}
+            href={view.downloadSrc}
             className={buttonClasses({ variant: "action" })}
           >
             <Download aria-hidden strokeWidth={1.75} />
@@ -165,6 +204,54 @@ export function PreviewPanel({
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+type WideFrameProps = {
+  wide: Variation | null;
+  onExtend?: () => void;
+  extending: boolean;
+  canExtend: boolean;
+  onRetry?: () => void;
+  retrying?: boolean;
+};
+
+/** Stands in for the 16 by 9 image until it is made: the offer, the wait, or what went wrong. */
+function WideFrame({ wide, onExtend, extending, canExtend, onRetry, retrying }: WideFrameProps) {
+  const failed = wide?.status === "failed";
+  const working = wide !== null && !failed;
+  const Icon = failed ? TriangleAlert : working ? LoaderCircle : Crop;
+  return (
+    <div
+      role="status"
+      className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-lg bg-mist p-6 text-center"
+    >
+      <Icon
+        aria-hidden
+        strokeWidth={1.5}
+        className={cx(
+          "size-8",
+          failed ? "text-danger" : working ? "animate-spin text-teal-strong motion-reduce:animate-none" : "text-ink-muted",
+        )}
+      />
+      <p className="font-display text-h2 text-ink">
+        {failed ? "This one didn't work." : working ? "Extending your ad." : "Extend this ad to 16:9"}
+      </p>
+      <p className="max-w-72 text-body text-ink-muted">
+        {failed ? wide.reason : working ? "This usually takes 10 to 20 seconds." : "AI fills in the sides. Uses 1 generation, once for this ad."}
+      </p>
+      {failed ? (
+        <Button variant="secondary" size="sm" icon={RotateCcw} loading={retrying} onClick={onRetry}>
+          Try again
+        </Button>
+      ) : (
+        !working && (
+          <Button variant="action" size="sm" loading={extending} disabled={!canExtend && !extending} onClick={onExtend}>
+            Extend to 16:9
+          </Button>
+        )
+      )}
     </div>
   );
 }

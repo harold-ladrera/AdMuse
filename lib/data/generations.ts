@@ -8,10 +8,12 @@
  * the retry, and the refund to failJob(), inside these same transactions.
  */
 import { randomUUID } from "node:crypto";
-import { EDITS, type EditAction } from "@/lib/actions/edits";
+import { EDITS, FILL, type EditAction } from "@/lib/actions/edits";
 import type { ResultImage } from "@/lib/cloudinary/generations";
+import type { Headline } from "@/lib/headline";
 import type { Caller, WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
+import { isUniqueViolation } from "./errors";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -63,7 +65,7 @@ export function queueAds(tx: Tx, caller: Caller, { withPhoto, ...request }: AdRe
 }
 
 type JobRequest = Omit<AdRequest, "withPhoto"> & {
-  action: "generate" | EditAction;
+  action: "generate" | EditAction | "fill";
   /** What the user's message says. `prompt` is only their own words. */
   text: string;
   photoAssetId: string | null;
@@ -172,14 +174,20 @@ export async function sendPromptToChat(
   });
 }
 
-/** The image of a finished ad, named by its job, when it is in this workspace and this chat. */
+/**
+ * The image of a finished ad, named by its job, when it is in this workspace and this chat.
+ * A 16 by 9 image isn't an ad of its own, so it is never found here.
+ */
 async function findAd(
   tx: Tx,
   workspaceId: WorkspaceId,
   chatId: string,
   generationId: string,
 ): Promise<{ id: string } | null> {
-  return tx.orm.public.Asset.where({ workspaceId, chatId, generationId, kind: "generated" }).select("id").first();
+  return tx.orm.public.Asset.where({ workspaceId, chatId, generationId, kind: "generated" })
+    .where((asset) => asset.generation.some((job) => job.action.neq("fill")))
+    .select("id")
+    .first();
 }
 
 /**
@@ -220,6 +228,76 @@ export async function queueEdit(
   });
 }
 
+/**
+ * Queues the 16 by 9 image of a finished ad, once per ad. When the ad already
+ * has one, or one on its way, nothing is added, whoever asked for it. The
+ * unique index on live fills backs this up.
+ */
+export async function queueFill(
+  caller: Caller,
+  { chatId, requestId, adId }: { chatId: string; requestId: string; adId: string },
+): Promise<SendResult> {
+  return db.transaction(async (tx): Promise<SendResult> => {
+    const { Chat, Generation } = tx.orm.public;
+    const opened = await openForSend(tx, caller, { chatId, requestId });
+    const isBusy = "answer" in opened && !opened.answer.ok && opened.answer.reason === "busy";
+    if ("answer" in opened && !isBusy) return opened.answer;
+    const source = await findAd(tx, caller.workspaceId, chatId, adId);
+    if (!source) return { ok: false, reason: "missing" };
+    // Before "busy", because the job that keeps the chat busy may be this very fill.
+    const existing = await Generation.where({ workspaceId: caller.workspaceId, sourceAssetId: source.id, action: "fill" })
+      .where((job) => job.status.neq("failed"))
+      .select("id")
+      .first();
+    if (existing) return { ok: true, jobIds: [] };
+    if ("answer" in opened) return opened.answer;
+
+    await ensureUser(tx, caller.userId);
+    await Chat.where({ id: chatId, workspaceId: caller.workspaceId }).updateAll({ updatedAt: new Date() });
+    const jobIds = await queueJobs(tx, caller, {
+      chatId,
+      position: opened.position,
+      action: "fill",
+      prompt: FILL.prompt,
+      text: FILL.prompt,
+      photoAssetId: null,
+      reply: FILL.reply,
+      sourceAssetId: source.id,
+      requestKey: requestId,
+      count: 1,
+      cost: FILL.cost,
+    });
+    return { ok: true, jobIds };
+  });
+}
+
+/**
+ * Sets or removes (null) a finished ad's headline. The image stays as it is:
+ * the headline is drawn by the signed URL. False when there is no such ad in
+ * this workspace and chat.
+ */
+export async function setHeadline(
+  workspaceId: WorkspaceId,
+  chatId: string,
+  adId: string,
+  headline: Headline | null,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const { Chat, Asset } = tx.orm.public;
+    const chat = await Chat.where({ id: chatId, workspaceId })
+      .where((c) => c.deletedAt.isNull())
+      .select("id")
+      .first();
+    const ad = chat && (await findAd(tx, workspaceId, chatId, adId));
+    if (!ad) return false;
+    const changed = await Asset.where({ id: ad.id, workspaceId }).updateAndCount({
+      headline: headline?.text ?? null,
+      headlinePosition: headline?.position ?? null,
+    });
+    return changed > 0;
+  });
+}
+
 /** Makes a finished ad the chat's chosen one. False when there is no such ad in this workspace and chat. */
 export async function chooseAd(workspaceId: WorkspaceId, chatId: string, adId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -232,11 +310,21 @@ export async function chooseAd(workspaceId: WorkspaceId, chatId: string, adId: s
   });
 }
 
-/** Adds one new attempt of a failed job. Null when there is no such failed job. A repeat adds nothing, also from a teammate. */
-export async function retryFailedJob(
-  { userId, workspaceId }: Caller,
-  generationId: string,
-): Promise<{ jobIds: string[] } | null> {
+/**
+ * Adds one new attempt of a failed job. Null when there is no such failed job.
+ * A repeat adds nothing, also from a teammate.
+ */
+export async function retryFailedJob(caller: Caller, generationId: string): Promise<{ jobIds: string[] } | null> {
+  try {
+    return await addRetry(caller, generationId);
+  } catch (error) {
+    // The ad got its 16 by 9 image from another job since this one failed.
+    if (isUniqueViolation(error)) return { jobIds: [] };
+    throw error;
+  }
+}
+
+async function addRetry({ userId, workspaceId }: Caller, generationId: string): Promise<{ jobIds: string[] } | null> {
   return db.transaction(async (tx) => {
     const { Chat, Generation } = tx.orm.public;
     const failed = await Generation.where({ id: generationId, workspaceId, status: "failed" })
@@ -321,8 +409,9 @@ export async function saveTaskId(workspaceId: WorkspaceId, id: string, providerT
 
 /**
  * Running to succeeded, with its image. A changed ad is a new version: it points
- * at the ad it came from and starts with that ad's headline. False when the job
- * had already ended.
+ * at the ad it came from and starts with that ad's headline. A 16 by 9 image
+ * points at its ad too, but uses the ad's own headline and is never the chosen
+ * ad. False when the job had already ended.
  */
 export async function completeJob(workspaceId: WorkspaceId, id: string, image: ResultImage): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -338,16 +427,19 @@ export async function completeJob(workspaceId: WorkspaceId, id: string, image: R
       .first();
     if (!job) throw new Error(`Generation ${id} disappeared.`);
     const parentId = job.action === "generate" ? null : job.sourceAssetId;
+    const isWide = job.action === "fill";
+    const headlineFrom = parentId && !isWide ? job.source : null;
     const asset = await Asset.create({
       workspaceId,
       chatId: job.chatId,
       kind: "generated",
       generationId: id,
       parentId,
-      headline: parentId ? job.source?.headline : null,
-      headlinePosition: parentId ? job.source?.headlinePosition : null,
+      headline: headlineFrom?.headline ?? null,
+      headlinePosition: headlineFrom?.headlinePosition ?? null,
       ...image,
     });
+    if (isWide) return true;
     // A new version takes over from its parent, unless the user picked another ad meanwhile.
     if (parentId) {
       await Chat.where({ id: job.chatId, workspaceId, selectedAssetId: parentId }).updateAndCount({ selectedAssetId: asset.id });

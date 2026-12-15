@@ -7,12 +7,14 @@
  * a random id for every query, and Next.js refuses that while prerendering.
  */
 import { io } from "next/cache";
-import { signedDownloadUrl, signedImageUrl } from "@/lib/cloudinary/urls";
+import { adFileName, cropSize, signedAdDownloadUrl, signedAdPreviewUrl, type AdCrop } from "@/lib/cloudinary/ad-urls";
+import { signedImageUrl } from "@/lib/cloudinary/urls";
 import { shorten } from "@/lib/format";
+import type { Headline } from "@/lib/headline";
 import { PLANS } from "@/lib/plans";
 import type { WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
-import type { ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
+import type { AdView, ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
 
 type PhotoRow = { publicId: string; width: number; height: number };
 
@@ -40,6 +42,25 @@ const ALT_START: Record<string, string> = {
   remove: "Ad after removing",
 };
 
+type HeadlineRow = { headline: string | null; headlinePosition: Headline["position"] | null };
+
+/** An ad's picture in one size, with the headline and a file name. The query has already checked the owner. */
+function toView(
+  image: PhotoRow,
+  crop: AdCrop,
+  { headline, title, version, size }: { headline: Headline | null; title: string; version: number; size: AdCrop | "16:9" },
+): AdView {
+  return {
+    src: signedAdPreviewUrl(image, crop, headline),
+    downloadSrc: signedAdDownloadUrl(image, crop, headline, adFileName(title, version, size)),
+    ...cropSize(image, crop),
+  };
+}
+
+function toHeadline(row: HeadlineRow | null): Headline | null {
+  return row?.headline && row.headlinePosition ? { text: row.headline, position: row.headlinePosition } : null;
+}
+
 type JobRow = {
   id: string;
   retryOfId: string | null;
@@ -49,14 +70,16 @@ type JobRow = {
   action: string;
   prompt: string;
   failureCode: string | null;
-  results: Array<PhotoRow & { format: string }>;
+  source: ({ generationId: string | null } & HeadlineRow) | null;
+  results: Array<PhotoRow & HeadlineRow>;
 };
 
 type Version = { number: number; from: { id: string; version: number } | null };
 
-/** Each finished ad's version number and parent, by Generation id. */
+/** Each finished ad's version number and parent, by Generation id. A 16 by 9 image is a size, not a version. */
 async function findVersions(workspaceId: WorkspaceId, chatId: string): Promise<Map<string, Version>> {
   const ads = await db.orm.public.Asset.where({ workspaceId, chatId, kind: "generated" })
+    .where((asset) => asset.generation.some((job) => job.action.neq("fill")))
     .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
     .select("id", "generationId", "parentId")
     .all();
@@ -69,22 +92,30 @@ async function findVersions(workspaceId: WorkspaceId, chatId: string): Promise<M
   );
 }
 
-type Context = { refundedIds: Set<string>; versions: Map<string, Version> };
+/** title: the chat's, for file names. */
+type Context = { title: string; refundedIds: Set<string>; versions: Map<string, Version> };
 
-function toVariation(job: JobRow, { refundedIds, versions }: Context): Variation {
+function toVariation(job: JobRow, { title, refundedIds, versions }: Context): Variation {
+  const wideOf = job.action === "fill" ? (job.source?.generationId ?? null) : null;
   switch (job.status) {
     case "queued":
     case "running":
-      return { id: job.id, status: job.status };
+      return { id: job.id, wideOf, status: job.status };
     case "succeeded": {
       const ad = job.results[0];
-      const version = versions.get(job.id);
+      const version = versions.get(wideOf ?? job.id);
       if (!ad || !version) throw new Error(`Generation ${job.id} succeeded but has no image.`);
+      const headline = toHeadline(wideOf ? job.source : ad);
+      const view = (crop: AdCrop, size: AdCrop | "16:9") =>
+        toView(ad, crop, { headline, title, version: version.number, size });
       return {
         id: job.id,
+        wideOf,
         status: "succeeded",
-        image: toImage(ad, `${ALT_START[job.action] ?? "Ad for"}: ${shorten(job.prompt, 100)}`),
-        downloadSrc: signedDownloadUrl(ad.publicId, ad.format, `admuse-${job.id}`),
+        image: toImage(ad, wideOf ? "The ad in 16:9" : `${ALT_START[job.action] ?? "Ad for"}: ${shorten(job.prompt, 100)}`),
+        original: view("original", wideOf ? "16:9" : "original"),
+        crops: wideOf ? null : { "1:1": view("1:1", "1:1"), "4:5": view("4:5", "4:5") },
+        headline,
         version: version.number,
         from: version.from,
       };
@@ -92,6 +123,7 @@ function toVariation(job: JobRow, { refundedIds, versions }: Context): Variation
     case "failed":
       return {
         id: job.id,
+        wideOf,
         status: "failed",
         reason: FAILURE_TEXT[job.failureCode ?? ""] ?? "Something went wrong.",
         refunded: refundedIds.has(job.id),
@@ -140,7 +172,9 @@ export async function getMessageVariations(
     .where((job) => job.chat.some((chat) => chat.deletedAt.isNull()))
     .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
     .select("id", "chatId", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
-    .include("results", (asset) => asset.select("publicId", "width", "height", "format"))
+    .include("chat", (chat) => chat.select("title"))
+    .include("source", (asset) => asset.select("generationId", "headline", "headlinePosition"))
+    .include("results", (asset) => asset.select("publicId", "width", "height", "headline", "headlinePosition"))
     .all();
   if (jobs.length === 0) return null;
   const liveJobs = jobs.flatMap((job): LiveJob[] =>
@@ -150,7 +184,7 @@ export async function getMessageVariations(
   );
   // After the jobs, so every job that was done by then has its version.
   const [refundedIds, versions] = await Promise.all([findRefunded(jobs), findVersions(workspaceId, jobs[0].chatId)]);
-  return { variations: toVariations(jobs, { refundedIds, versions }), liveJobs };
+  return { variations: toVariations(jobs, { title: jobs[0].chat?.title ?? "", refundedIds, versions }), liveJobs };
 }
 
 /** The workspace's chats, newest first. */
@@ -196,8 +230,8 @@ export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise
           job
             .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
             .select("id", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
-            .include("source", (asset) => asset.select("generationId"))
-            .include("results", (asset) => asset.select("id", "publicId", "width", "height", "format")),
+            .include("source", (asset) => asset.select("generationId", "headline", "headlinePosition"))
+            .include("results", (asset) => asset.select("id", "publicId", "width", "height", "headline", "headlinePosition")),
         ),
     )
     .first();
@@ -221,7 +255,7 @@ export async function getChat(workspaceId: WorkspaceId, chatId: string): Promise
       text: message.text,
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
-      variations: toVariations(message.generations, { refundedIds, versions }),
+      variations: toVariations(message.generations, { title: chat.title, refundedIds, versions }),
       // A product photo has no Generation, so this is null for new ads.
       changesAdId: message.generations[0]?.source?.generationId ?? null,
     })),

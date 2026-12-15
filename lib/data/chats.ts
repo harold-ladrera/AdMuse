@@ -3,11 +3,11 @@
  * requireCaller(). Photos are found by user, chats by workspace.
  */
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import { findUpload, uploadPublicId, type UploadedPhoto } from "@/lib/cloudinary/uploads";
 import { shorten } from "@/lib/format";
 import type { Caller, WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
+import { isUniqueViolation } from "./errors";
 import { ensureUser, queueAds } from "./generations";
 
 const TITLE_MAX = 60;
@@ -71,9 +71,4 @@ async function saveChat(caller: Caller, uploadId: string, prompt: string, photo:
     return queueAds(tx, caller, { chatId, position: 1, prompt, sourceAssetId: asset.id, withPhoto: true, requestKey: uploadId });
   });
   return { chatId, jobIds };
-}
-
-/** Postgres's unique violation, as Prisma 8 reports it. */
-function isUniqueViolation(error: unknown): boolean {
-  return z.object({ sqlState: z.literal("23505") }).safeParse(error).success;
 }

@@ -18,8 +18,10 @@ import {
   failJob,
   queueAds,
   queueEdit,
+  queueFill,
   retryFailedJob,
   sendPromptToChat,
+  setHeadline,
 } from "../lib/data/generations";
 import type { EditAction } from "../lib/actions/edits";
 import { getChat, getMessageVariations, listChats } from "../lib/data/studio";
@@ -155,6 +157,88 @@ async function checkEdits() {
   for (const [what, answer] of Object.entries(bad)) {
     report(JSON.stringify(answer) === '[{"ok":false,"reason":"missing"},false]', `Can't edit or choose ${what}`, answer);
   }
+}
+
+async function checkSizes() {
+  console.log("Headline and 16 by 9");
+  const { chatId, jobIds } = await makeChat(teamA);
+  const { workspaceId } = teamA;
+  const finishIn = async (id: string) => {
+    await claimJob(workspaceId, id);
+    await completeJob(workspaceId, id, fakeImage(id));
+  };
+  for (const id of jobIds) await finishIn(id);
+  const [ad, other] = jobIds;
+  const photoId = (await Asset.where({ chatId, kind: "upload" }).select("id").first())!.id;
+  const fill = (caller: Caller = teamA, adId: string = ad, chat: string = chatId) => queueFill(caller, { chatId: chat, requestId: randomUUID(), adId });
+  const fills = () => Generation.where({ chatId, action: "fill" }).select("id", "status").all();
+  const adsOf = async () => (await getChat(workspaceId, chatId))!.messages.flatMap((m) => m.variations);
+  const versions = async () => (await adsOf()).flatMap((v) => (v.status === "succeeded" && !v.wideOf ? [`${v.id}:${v.version}`] : [])).join();
+
+  const saved = await setHeadline(workspaceId, chatId, ad, { text: "Glow", position: "bottom" });
+  const row = await Asset.first({ generationId: ad });
+  report(saved && row?.headline === "Glow" && row.headlinePosition === "bottom", "A headline is saved on the ad", row?.headline ?? "none");
+
+  await chooseAd(workspaceId, chatId, other);
+  const before = { versions: await versions(), chosen: (await Chat.first({ id: chatId }))!.selectedAssetId };
+  const twice = await Promise.all([fill(teamA), fill(teamB)]);
+  const made = await fills();
+  report(twice.every((r) => r.ok) && made.length === 1, "Two teammates extending an ad at once make one job", `${made.length} job`);
+  await claimJob(workspaceId, made[0].id);
+  report((await fill()).ok && (await fills()).length === 1, "Asking again while it runs adds none", "1 job");
+  const busy = await fill(teamA, other);
+  report(!busy.ok && busy.reason === "busy", "Another ad has to wait", busy);
+
+  await failJob(workspaceId, made[0].id, "running", "timed_out");
+  const second = await fill();
+  const newer = second.ok ? second.jobIds[0] : "";
+  const late = await retryFailedJob(teamA, made[0].id);
+  report(late?.jobIds.length === 0 && (await fills()).length === 2, "Retrying an old failed one adds nothing while a newer one lives", late);
+  await failJob(workspaceId, newer, "queued", "timed_out");
+  const retried = (await retryFailedJob(teamB, newer))!.jobIds[0];
+  report((await Generation.first({ id: retried }))?.action === "fill", "A failed one can be tried again", "fill");
+  await finishIn(retried);
+  const again = [await fill(teamA), await fill(teamB)];
+  report(again.every((r) => r.ok && r.jobIds.length === 0) && (await fills()).length === 3, "Once made it is reused: asking again starts nothing", again);
+
+  const after = { versions: await versions(), chosen: (await Chat.first({ id: chatId }))!.selectedAssetId };
+  report(JSON.stringify(after) === JSON.stringify(before), "The chosen ad and the version numbers stay", "same");
+  const wide = (await adsOf()).find((v) => v.id === retried);
+  const wideRow = await Asset.first({ generationId: retried });
+  report(wide?.status === "succeeded" && wide.wideOf === ad && wide.version === 1 && wide.headline?.text === "Glow" && wideRow?.headline === null, "It shows its ad's version and headline, and stores none", wide?.wideOf === ad);
+  const assets = (await Asset.where({ chatId }).select("id").all()).length;
+  await setHeadline(workspaceId, chatId, ad, { text: "Shine", position: "top" });
+  const renamed = (await adsOf()).find((v) => v.id === retried);
+  report(renamed?.status === "succeeded" && renamed.headline?.text === "Shine", "A new headline reaches the 16 by 9 image", "Shine");
+  await setHeadline(workspaceId, chatId, ad, null);
+  const cleared = await Asset.first({ generationId: ad });
+  report(cleared?.headline === null && cleared.headlinePosition === null, "Removing it empties both columns", "null");
+  report((await Asset.where({ chatId }).select("id").all()).length === assets, "Headlines add no images", `${assets} assets`);
+
+  const onWide = [
+    await fill(teamA, retried),
+    await queueEdit(teamA, { chatId, requestId: randomUUID(), adId: retried, action: "edit", prompt: "x" }),
+    await chooseAd(workspaceId, chatId, retried),
+    await setHeadline(workspaceId, chatId, retried, { text: "x", position: "top" }),
+  ];
+  const missing = '{"ok":false,"reason":"missing"}';
+  report(JSON.stringify(onWide) === `[${missing},${missing},false,false]`, "A 16 by 9 image can't be extended, edited, chosen or given a headline", onWide);
+  const elsewhere = await makeChat(teamA);
+  const bad: Record<string, [Caller, string, string]> = {
+    "another workspace's ad": [personalA, chatId, other],
+    "an ad of another chat": [teamA, elsewhere.chatId, other],
+    "a product photo": [teamA, chatId, photoId],
+    "a made up ad": [teamA, chatId, randomUUID()],
+  };
+  for (const [what, [caller, chat, adId]] of Object.entries(bad)) {
+    const answer = [await fill(caller, adId, chat), await setHeadline(caller.workspaceId, chat, adId, { text: "x", position: "top" })];
+    report(JSON.stringify(answer) === `[${missing},false]`, `Can't extend or title ${what}`, answer);
+  }
+  await Chat.where({ id: chatId }).updateAll({ deletedAt: new Date() });
+  const gone = [await fill(teamA, other), await setHeadline(workspaceId, chatId, other, { text: "x", position: "top" })];
+  report(JSON.stringify(gone) === `[${missing},false]`, "Nor an ad of a deleted chat", gone);
+  // checkTeams expects the team to have no other chats.
+  await Chat.where({ workspaceId }).deleteAll();
 }
 
 /** What every read and write answers about one chat. Run it before the real caller changes anything. */
@@ -312,6 +396,7 @@ async function check() {
   report(gone[0] === null && gone[1] === null && JSON.stringify(gone[2]) === JSON.stringify(stolen[0]), "A deleted chat looks like a missing one", gone);
 
   await checkEdits();
+  await checkSizes();
   await checkTeams();
 
   const used = await UsagePeriod.where({ userId: userA }).select("used").all();

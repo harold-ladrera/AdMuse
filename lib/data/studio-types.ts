@@ -4,6 +4,8 @@
  * lib/data/studio.ts alone. Times are ISO 8601 strings in UTC.
  */
 
+import type { Headline } from "@/lib/headline";
+
 export type ImageRef = {
   /** Signed URL, at most 1280 px wide. */
   src: string;
@@ -14,20 +16,39 @@ export type ImageRef = {
   height: number;
 };
 
-/** One generated image. Status moves queued, running, then succeeded or failed. */
-export type Variation =
-  | { id: string; status: "queued" | "running" }
+/** An ad in one size, with its headline drawn on it. Both URLs are signed. */
+export type AdView = {
+  /** At most 1280 px wide. */
+  src: string;
+  /** The same picture at full size, as a PNG file with a readable name. */
+  downloadSrc: string;
+  width: number;
+  height: number;
+};
+
+/**
+ * One generated image. Status moves queued, running, then succeeded or failed.
+ * `wideOf` is the id of the ad a 16 by 9 image belongs to, and null for ads.
+ */
+export type Variation = { id: string; wideOf: string | null } & (
+  | { status: "queued" | "running" }
   | {
-      id: string;
       status: "succeeded";
+      /** Without the headline, for small tiles. */
       image: ImageRef;
-      downloadSrc: string;
-      /** Counts the chat's finished ads, oldest first. */
+      /** The image in its own shape. */
+      original: AdView;
+      /** Smart crops. Null for a 16 by 9 image. */
+      crops: Record<"1:1" | "4:5", AdView> | null;
+      /** Its ad's headline, for a 16 by 9 image. */
+      headline: Headline | null;
+      /** Counts the chat's finished ads, oldest first. A 16 by 9 image has its ad's number. */
       version: number;
       /** The ad it was changed from. Null for an ad made from the product photo. */
       from: { id: string; version: number } | null;
     }
-  | { id: string; status: "failed"; reason: string; refunded: boolean };
+  | { status: "failed"; reason: string; refunded: boolean }
+);
 
 export type VariationStatus = Variation["status"];
 

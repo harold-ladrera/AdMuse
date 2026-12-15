@@ -46,7 +46,7 @@ export function VariationStrip({ name, label, variations, selectedId, onSelect, 
               />
               <MediaFrame
                 src={variation.image.thumbSrc}
-                alt={`Version ${variation.version}. ${variation.image.alt}`}
+                alt={variation.wideOf ? `Version ${variation.version} in 16:9` : `Version ${variation.version}. ${variation.image.alt}`}
                 sizes={sizes}
                 selected={selectedId === variation.id}
                 className="aspect-square w-full"

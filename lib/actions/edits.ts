@@ -1,3 +1,10 @@
+/** The 16 by 9 fill. It isn't an edit: the wide image is a size of its ad. The user writes nothing. */
+export const FILL = {
+  cost: 1,
+  prompt: "Resize to 16:9",
+  reply: "Here's your ad in 16:9.",
+};
+
 /**
  * The three ways to change a finished ad. Plain data, safe for the browser:
  * lib/actions/start.ts holds the provider calls.

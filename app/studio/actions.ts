@@ -10,7 +10,8 @@ import { isUsablePrompt } from "@/lib/actions/start";
 import { requireCaller, requireUserId } from "@/lib/auth";
 import { signUpload, type SignedUpload } from "@/lib/cloudinary/uploads";
 import { startChatWithPhoto } from "@/lib/data/chats";
-import { chooseAd, queueEdit, retryFailedJob, sendPromptToChat } from "@/lib/data/generations";
+import { chooseAd, queueEdit, queueFill, retryFailedJob, sendPromptToChat, setHeadline } from "@/lib/data/generations";
+import { canDrawHeadline, HEADLINE_MAX, HEADLINE_POSITIONS, tidyHeadline, type HeadlinePosition } from "@/lib/headline";
 import { runJobs } from "@/lib/jobs/run";
 
 /**
@@ -134,6 +135,55 @@ export async function selectAd(input: { chatId: string; adId: string }): Promise
   const parsed = selectSchema.safeParse(input);
   const chosen = parsed.success && (await chooseAd(caller.workspaceId, parsed.data.chatId, parsed.data.adId));
   return chosen ? { ok: true } : { ok: false, error: "This ad doesn't exist." };
+}
+
+const headlineSchema = z.object({
+  chatId: z.uuid(),
+  adId: z.uuid(),
+  text: z.string().max(500).transform(tidyHeadline),
+  position: z.enum(HEADLINE_POSITIONS),
+});
+
+/** Saves the headline drawn on an ad. Empty text removes it. It costs nothing. */
+export async function saveHeadline(input: {
+  chatId: string;
+  adId: string;
+  text: string;
+  position: HeadlinePosition;
+}): Promise<ActionResult> {
+  const caller = await requireCaller();
+  const parsed = headlineSchema.safeParse(input);
+  if (!parsed.success || parsed.data.text.length > HEADLINE_MAX) {
+    return { ok: false, error: `Use up to ${HEADLINE_MAX} characters.` };
+  }
+  const { chatId, adId, text, position } = parsed.data;
+  if (!canDrawHeadline(text)) {
+    return { ok: false, error: "Use Latin letters, numbers and common signs. Emoji can't be drawn on the ad." };
+  }
+  const saved = await setHeadline(caller.workspaceId, chatId, adId, text ? { text, position } : null);
+  if (!saved) return { ok: false, error: "This ad doesn't exist." };
+  refresh();
+  return { ok: true };
+}
+
+const extendSchema = z.object({ chatId: z.uuid(), requestId: z.uuid(), adId: z.uuid() });
+
+/** Makes the 16 by 9 image of an ad. When the ad already has one, nothing starts. */
+export async function extendAd(input: { chatId: string; requestId: string; adId: string }): Promise<ActionResult> {
+  const caller = await requireCaller();
+  const parsed = extendSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "This ad doesn't exist." };
+
+  const result = await queueFill(caller, parsed.data);
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.reason === "busy" ? "Wait for your ads to finish first." : "This ad doesn't exist.",
+    };
+  }
+  after(() => runJobs(caller.workspaceId, result.jobIds));
+  refresh();
+  return { ok: true };
 }
 
 const retrySchema = z.object({ generationId: z.uuid() });

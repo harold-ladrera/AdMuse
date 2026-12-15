@@ -4,25 +4,30 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useTabReturn } from "@/components/account/use-tab-return";
 import type { Message, Variation } from "@/lib/data/studio-types";
+import { HEADLINE_POSITIONS } from "@/lib/headline";
 
 const EVERY_MS = 2_000;
 /** After a failed check, such as no network. */
 const AFTER_ERROR_MS = 5_000;
 
 const image = z.object({ src: z.string(), thumbSrc: z.string(), alt: z.string(), width: z.number(), height: z.number() });
+const view = z.object({ src: z.string(), downloadSrc: z.string(), width: z.number(), height: z.number() });
+const ids = { id: z.string(), wideOf: z.string().nullable() };
 const answerSchema = z.object({
   variations: z.array(
     z.discriminatedUnion("status", [
-      z.object({ id: z.string(), status: z.enum(["queued", "running"]) }),
+      z.object({ ...ids, status: z.enum(["queued", "running"]) }),
       z.object({
-        id: z.string(),
+        ...ids,
         status: z.literal("succeeded"),
         image,
-        downloadSrc: z.string(),
+        original: view,
+        crops: z.object({ "1:1": view, "4:5": view }).nullable(),
+        headline: z.object({ text: z.string(), position: z.enum(HEADLINE_POSITIONS) }).nullable(),
         version: z.number(),
         from: z.object({ id: z.string(), version: z.number() }).nullable(),
       }),
-      z.object({ id: z.string(), status: z.literal("failed"), reason: z.string(), refunded: z.boolean() }),
+      z.object({ ...ids, status: z.literal("failed"), reason: z.string(), refunded: z.boolean() }),
     ]),
   ),
 });

@@ -113,9 +113,9 @@ Stop and ask before going over.
 
 - [x] 1. URL builder, headline rules and file names, with `npm run check:formats`. Without `--yes` it checks encoding, cleaning and names for free. With `-- --yes` it uploads one sample ad and fetches real headlines, crops and downloads. (check: sizes are exact, `50% off, today/now`, `$(w)`, `%2C`, accents and an 80 character text draw as typed and stay inside the image, the download header has the right name, and an unsigned or altered URL is refused. Write down which scripts draw, and allow only those) Result: the font needs `%40` for its `@` and the text needs `~` encoded, or Cloudinary answers 401. `fl_text_no_trim` keeps the shadow whole. A word wider than its box is cut, so the text size follows the longest word. Latin letters and common signs draw, and nothing else is allowed.
 - [x] 2. The fill in `lib/cloudinary/effects.ts` and `lib/actions/`. (check: 1 real fill from a private ad is 2276 × 1280 or within 1 px, private, in `generations`, with the product unchanged. Write down the seconds) Result: 9 s, 2492 × 1402 from a 1122 × 1402 ad, private, product and label unchanged.
-- [ ] 3. `queueFill`, `saveHeadline`, `completeJob`, `findAd`, the retry and the versions. (check: the new `check:jobs` cases pass)
-- [ ] 4. The actions `saveHeadline` and `extendAd`. (check: `npm run check:auth` finds both)
-- [ ] 5. `studio.ts`, the types and the polling schema. (check: a chat with a fill reads back with the same version numbers as before)
+- [x] 3. `queueFill`, `saveHeadline`, `completeJob`, `findAd`, the retry and the versions. (check: the new `check:jobs` cases pass)
+- [x] 4. The actions `saveHeadline` and `extendAd`. (check: `npm run check:auth` finds both)
+- [x] 5. `studio.ts`, the types and the polling schema. (check: a chat with a fill reads back with the same version numbers as before)
 - [ ] 6. The preview: headline row, size row, 16:9 states, download. (check: browser at 1440 and 390 px, no fills made)
 - [ ] 7. End to end in the browser: headline, each size, one real fill, reload, change the headline, download all four. (check: one `fill` row, and four files with the right names and sizes)
 - [ ] 8. Verification, then close out.

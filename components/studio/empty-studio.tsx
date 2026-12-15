@@ -172,8 +172,6 @@ export function EmptyStudio({ workspaceId, inTeam }: EmptyStudioProps) {
             onSelect={noop}
             ratio="original"
             onRatioChange={noop}
-            resizeOpen={false}
-            onToggleResize={noop}
             state="empty"
           />
         </StudioPanel>
