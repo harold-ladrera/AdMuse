@@ -23,10 +23,13 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export type FailureCode = "provider_refused" | "provider_unavailable" | "not_found" | "timed_out";
 
-/** Adds the user's row with their first write. An account being erased can't start work. */
+/** Thrown to undo the whole transaction: the account is being deleted. */
+class AccountDeleting extends Error {}
+
+/** Adds the user's row with their first write. An account being deleted can't start work. */
 export async function ensureUser(tx: Tx, userId: string): Promise<void> {
   const user = await tx.orm.public.User.upsert({ create: { id: userId }, update: { id: userId } });
-  if (user.deletedAt) throw new Error("This account is being erased, so it can't start new work.");
+  if (user.deletedAt) throw new AccountDeleting("This account is being deleted, so it can't start new work.");
 }
 
 type AdRequest = {
@@ -98,23 +101,28 @@ export type SendResult =
   /** missing: no such chat, or no such ad in it, in this workspace. busy: its last ads aren't done. */
   | { ok: false; reason: "missing" }
   | { ok: false; reason: "busy" }
-  | TooMany;
+  | NotAllowed;
 
-/** The plan doesn't allow it, and nothing was made or charged. variations: more ads than one prompt may make. limit: not enough left. */
-export type TooMany =
+/**
+ * Not allowed, and nothing was made or charged. variations: more ads than one prompt may make.
+ * limit: not enough left. deleting: the user is deleting their account.
+ */
+export type NotAllowed =
+  | { ok: false; reason: "deleting" }
   | { ok: false; reason: "variations"; max: number }
   | { ok: false; reason: "limit"; needed: number; left: number };
 
-export function checkVariations(count: number, { maxVariations }: Entitlements): TooMany | null {
+export function checkVariations(count: number, { maxVariations }: Entitlements): NotAllowed | null {
   return count > maxVariations ? { ok: false, reason: "variations", max: maxVariations } : null;
 }
 
-/** Runs a transaction that charges. When there isn't enough left it has been undone, and this is the answer. */
-export async function orNotEnough<T>(work: () => Promise<T>): Promise<T | TooMany> {
+/** Runs a transaction that charges. When it isn't allowed it has been undone, and this is the answer. */
+export async function orNotEnough<T>(work: () => Promise<T>): Promise<T | NotAllowed> {
   try {
     return await work();
   } catch (error) {
     if (error instanceof NotEnoughLeft) return { ok: false, reason: "limit", needed: error.needed, left: error.left };
+    if (error instanceof AccountDeleting) return { ok: false, reason: "deleting" };
     throw error;
   }
 }

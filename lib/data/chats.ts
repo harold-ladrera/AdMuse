@@ -9,7 +9,7 @@ import type { Member } from "@/lib/entitlements";
 import type { WorkspaceId } from "@/lib/workspace";
 import { db } from "@/prisma/db";
 import { isUniqueViolation } from "./errors";
-import { checkVariations, ensureUser, orNotEnough, queueAds, type TooMany } from "./generations";
+import { checkVariations, ensureUser, orNotEnough, queueAds, type NotAllowed } from "./generations";
 
 const TITLE_MAX = 60;
 
@@ -21,7 +21,7 @@ export type StartChatResult =
   /** photo: no such photo in this user's folder, or it is in a chat somewhere else. unavailable: Cloudinary couldn't answer. */
   | { ok: false; reason: "photo" }
   | { ok: false; reason: "unavailable" }
-  | TooMany;
+  | NotAllowed;
 
 /**
  * Saves a new chat and queues its ads once Cloudinary confirms the photo is this user's. Sending

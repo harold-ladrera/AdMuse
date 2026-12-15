@@ -10,17 +10,23 @@ import { isUsablePrompt } from "@/lib/actions/start";
 import { requireCaller, requireMember, requireUserId } from "@/lib/auth";
 import { signUpload, type SignedUpload } from "@/lib/cloudinary/uploads";
 import { startChatWithPhoto } from "@/lib/data/chats";
-import { chooseAd, queueEdit, queueFill, retryFailedJob, sendPromptToChat, setHeadline, type SendResult, type TooMany } from "@/lib/data/generations";
+import { deleteChat, isAccountDeleting } from "@/lib/data/deletes";
+import { chooseAd, queueEdit, queueFill, retryFailedJob, sendPromptToChat, setHeadline, type SendResult, type NotAllowed } from "@/lib/data/generations";
 import { MIN_VARIATIONS, type Member } from "@/lib/entitlements";
 import { canDrawHeadline, HEADLINE_MAX, HEADLINE_POSITIONS, tidyHeadline, type HeadlinePosition } from "@/lib/headline";
 import { runJobs } from "@/lib/jobs/run";
+
+export type UploadAnswer = SignedUpload | { error: string };
+
+const DELETING = "Your account is being deleted. Finish it on your profile.";
 
 /**
  * Signs one photo upload into the caller's private folder. It takes no input:
  * the server chooses the place and the rules.
  */
-export async function createUpload(): Promise<SignedUpload> {
+export async function createUpload(): Promise<UploadAnswer> {
   const userId = await requireUserId();
+  if (await isAccountDeleting(userId)) return { error: DELETING };
   return signUpload(userId, randomUUID());
 }
 
@@ -37,8 +43,9 @@ const newChatSchema = z.object({ workspaceId: z.string(), uploadId: z.uuid(), pr
 
 type StartChatError = { error: string };
 
-/** Why the plan stopped a paid action. Nothing was charged. */
-function planMessage(result: TooMany, { entitlements }: Member): string {
+/** Why a paid action was stopped. Nothing was charged. */
+function planMessage(result: NotAllowed, { entitlements }: Member): string {
+  if (result.reason === "deleting") return DELETING;
   if (entitlements.plan === "unpaid_team") return "This team needs the Team plan to make ads.";
   if (result.reason === "variations") return `Your plan makes up to ${result.max} ads per prompt.`;
   if (result.left === 0) return "You've used all of this month's generations.";
@@ -195,6 +202,18 @@ export async function extendAd(input: { chatId: string; requestId: string; adId:
 }
 
 const retrySchema = z.object({ generationId: z.uuid() });
+
+const deleteSchema = z.object({ chatId: z.uuid() });
+
+/** Hides a chat for everyone in the workspace. `npm run clean:chats` erases its files later. */
+export async function removeChat(input: { chatId: string }): Promise<ActionResult> {
+  const caller = await requireCaller();
+  const parsed = deleteSchema.safeParse(input);
+  const deleted = parsed.success && (await deleteChat(caller.workspaceId, parsed.data.chatId));
+  // Also when it was already gone, so a list that still shows it catches up.
+  refresh();
+  return deleted ? { ok: true } : { ok: false, error: "This chat doesn't exist." };
+}
 
 /** Try again on a failed ad. Clicking twice starts one attempt. */
 export async function retryVariation(input: { generationId: string }): Promise<ActionResult> {

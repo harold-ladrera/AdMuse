@@ -45,6 +45,12 @@ export function usePhotoUpload() {
     let refused = false;
     try {
       const signed = await createUpload();
+      if ("error" in signed) {
+        if (controller.signal.aborted) return;
+        setPhoto({ file, previewUrl, status: "failed", uploadId: null, canRetry: false });
+        setError(signed.error);
+        return;
+      }
       const body = new FormData();
       for (const [name, value] of Object.entries(signed.fields)) body.set(name, value);
       body.set("file", file);

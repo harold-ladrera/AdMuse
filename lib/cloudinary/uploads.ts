@@ -13,7 +13,7 @@ export type SignedUpload = {
 };
 
 /** The user's private folder. The user id always comes from the session, never from the browser. */
-function uploadFolder(userId: string): string {
+export function uploadFolder(userId: string): string {
   return `users/${userId}/uploads`;
 }
 
