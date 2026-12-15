@@ -137,6 +137,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 - `generationId` is filled exactly when `kind` is `generated`. Because it is unique, a job makes at most one image.
 - A photo belongs to one chat. Its row is saved when the message is sent, after the server confirms the file with Cloudinary. A cleanup removes files that were uploaded but never sent.
 - **Versions.** A change makes a new Asset whose `parentId` is the ad it came from. It is empty for uploads and first ads. Users can edit from any version, so versions form a tree. The headline is copied to the new version, and the copies are then independent.
+- **16 by 9.** The image of a `fill` job is a size of its ad, not a version. Its `parentId` is the ad, it uses the ad's headline and version number and stores no headline, and it can't be chosen, edited or extended.
 
 ## Generation
 

@@ -12,4 +12,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 06 | [Real ads](06-real-ads.md) | done |
 | 07 | [Edit ads](07-edit-ads.md) | done |
 | 08 | [Teams](08-teams.md) | done |
-| 09 | [Headline, sizes and download](09-headline-sizes-download.md) | approved |
+| 09 | [Headline, sizes and download](09-headline-sizes-download.md) | done |

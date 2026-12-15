@@ -1,6 +1,6 @@
 # 09 · Headline, sizes and download
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -116,9 +116,9 @@ Stop and ask before going over.
 - [x] 3. `queueFill`, `saveHeadline`, `completeJob`, `findAd`, the retry and the versions. (check: the new `check:jobs` cases pass)
 - [x] 4. The actions `saveHeadline` and `extendAd`. (check: `npm run check:auth` finds both)
 - [x] 5. `studio.ts`, the types and the polling schema. (check: a chat with a fill reads back with the same version numbers as before)
-- [ ] 6. The preview: headline row, size row, 16:9 states, download. (check: browser at 1440 and 390 px, no fills made)
-- [ ] 7. End to end in the browser: headline, each size, one real fill, reload, change the headline, download all four. (check: one `fill` row, and four files with the right names and sizes)
-- [ ] 8. Verification, then close out.
+- [x] 6. The preview: headline row, size row, 16:9 states, download. (check: browser at 1440 and 390 px, no fills made)
+- [x] 7. End to end in the browser: headline, each size, one real fill, reload, change the headline, download all four. (check: one `fill` row, and four files with the right names and sizes)
+- [x] 8. Verification, then close out.
 
 ## Files
 
@@ -161,8 +161,24 @@ Stop and ask before going over.
 
 ## Result
 
-Filled at close-out.
+Shipped as planned: a headline, the sizes Original, 1:1, 4:5 and 16:9, and downloads that match the preview with a readable name. The 16:9 fill runs once per ad.
+
+How the build differed from the plan, and why:
+
+- The `@` in `Space Grotesk@google` and a `~` in the text must be percent encoded. Cloudinary encodes them before it checks the signature and the SDK doesn't, so the link answered 401.
+- The text size also follows the longest word, because Cloudinary cuts a word that is wider than its box.
+- `fl_text_no_trim` was needed, or the shadow ended in a hard edge.
+- The URL builder is its own file, `lib/cloudinary/ad-urls.ts`. `signedDownloadUrl` is gone.
+- The preview falls back to Original when the chosen ad changes to one without a wide image, so the offer never hides a new version.
+
+Verified: `check:formats -- --yes --fill`, `check:jobs` (69 checks, 18 of them new), `check:uploads`, `check:auth` (9 entry points), lint, typecheck, build and migration status. In the browser as the Clerk test user at 1440 and 390 px: a double clicked Extend made one job in 8.5 s, a reload reused it, a new headline reached the wide image with no new asset, and the four downloads had the right names and sizes. The failed state, removing a headline and white text on plain cream were looked at too. Test data was removed.
+
+Spent: 2 of the 4 planned fills and 0 Image Generation credits. The account went from 2.09 to 2.37 credits, 0.28 against the 0.26 planned, because the headline checks ran several times while fixing the text (about 165 small derived images, not 60).
+
+Not verified: a fill that Cloudinary's content check blurs, a 420 answer, and Try again on a failed fill with a real image (the job itself is covered by `check:jobs`).
+
+One prompt that would have produced this in one pass: "Build plan 09, percent encode the @ and ~ in text layers, and size the headline by its longest word."
 
 ## What we learned
 
-Filled at close-out.
+Ask what each result costs to make again. A crop or a headline is almost free, so it lives in a link and can change forever. An AI image is slow, paid and never the same twice, so it is made once, stored, and guarded by a unique index rather than by a careful button.
