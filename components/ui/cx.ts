@@ -7,9 +7,9 @@ export function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
-/** Keyboard focus ring shared by every interactive component. */
+/** Keyboard focus ring shared by every interactive component. Don't add outline-none: in Tailwind 4 it hides this ring too. */
 export const focusRing =
-  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-strong";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-strong";
 
 /** Press, disabled and transition behaviour shared by buttons and pills. */
 export const pressable =
