@@ -1,6 +1,6 @@
 # 05 · Product photo upload
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -105,7 +105,7 @@ Existing components and tokens only. No new tokens.
 - [x] 5. The upload box, Generate and the error states. (check: upload and save in the browser as the Clerk test user)
 - [x] 6. Signed URLs in `lib/data/studio.ts`, `unoptimized` images, the download URL, and the photo under the message. (check: every studio image comes from `/image/authenticated/s--…`)
 - [x] 7. Change the seed to upload the sample files first, then save rows, and to update rows that still have placeholder ids. Run it on the user's account. (check: 0 rows with `samples/` ids, and all five chats look the same)
-- [ ] 8. Run everything under Verification, then close out.
+- [x] 8. Run everything under Verification, then close out.
 
 ## Files
 
@@ -150,7 +150,7 @@ How the build differed from the plan, and why:
 - Two layout fixes in existing code: a long chat title stretched the chat list, and on desktop the studio grew past the screen instead of scrolling inside its panels.
 - The upload row puts its buttons under the file name on phones, because they overlapped.
 
-Verified on the real account and database: 19 of 20 lines of `check:uploads` pass. The last one, strict transformations, needs the setting in the Cloudinary Console. In the browser, as the Clerk test user: wrong type, over 10 MB, a fake PNG, no network, cancel, retry, a made up upload id, and a double click on Generate, which made one chat. All 36 image URLs of the sample chats are signed and load. The API secret is in none of the browser files. Test data was removed.
+Verified on the real account and database: all 20 lines of `check:uploads` pass. Strict transformations failed until the user turned the setting on in the Cloudinary Console. In the browser, as the Clerk test user: wrong type, over 10 MB, a fake PNG, no network, cancel, retry, a made up upload id, and a double click on Generate, which made one chat. All 36 image URLs of the sample chats are signed and load. The API secret is in none of the browser files. Test data was removed.
 
 Not verified: signing in as the user's own account (its data was checked through the data layer), and the "couldn't check your photo" message with Cloudinary down.
 
