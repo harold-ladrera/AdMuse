@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccountButton } from "@/components/account/account-button";
+import { WorkspaceSync } from "@/components/account/workspace-sync";
 import { TopNav } from "@/components/ui/top-nav";
 import { ChatList, ChatListSkeleton } from "@/components/studio/chat-list";
 import { StudioShell } from "@/components/studio/studio-shell";
@@ -44,9 +45,12 @@ async function RecentChats() {
   // requireCaller read the request (auth()), so reading the clock is per request.
   const now = new Date();
   return (
-    <ChatList
-      inTeam={isTeam(caller)}
-      chats={chats.map((chat) => ({ ...chat, timeLabel: formatChatDate(chat.updatedAt, now) }))}
-    />
+    <>
+      <WorkspaceSync shown={caller.workspaceId} />
+      <ChatList
+        inTeam={isTeam(caller)}
+        chats={chats.map((chat) => ({ ...chat, timeLabel: formatChatDate(chat.updatedAt, now) }))}
+      />
+    </>
   );
 }

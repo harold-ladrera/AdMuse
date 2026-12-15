@@ -1,6 +1,6 @@
 # 08 · Teams
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -100,8 +100,8 @@ Existing components and tokens only. There is no design image for this.
 - [x] 4. New team cases in `check:jobs` and `check:uploads`. (check: all pass)
 - [x] 5. Sender names: `lib/data/people.ts` with its cache, timeout and fallbacks. (check: a made up user id reads "Former member", and a wrong key reads "Teammate")
 - [x] 6. Turn off team deletion, with a dry run first. (check: read the setting back)
-- [ ] 7. Account menu, sheet, chat list, new chat line, sender line, and asking again on focus. (check: screenshots at 1440 and 390 px)
-- [ ] 8. End to end with two test users and two tabs, then verification and close out.
+- [x] 7. Account menu, sheet, chat list, new chat line, sender line, and asking again on focus. (check: screenshots at 1440 and 390 px)
+- [x] 8. End to end with two test users and two tabs, then verification and close out.
 
 ## Files
 
@@ -143,8 +143,24 @@ Existing components and tokens only. There is no design image for this.
 
 ## Result
 
-Filled at close-out: what shipped, how it differed from the plan and why, and the one short prompt that would have produced this in one pass.
+Shipped as planned: the account menu creates, joins, switches and manages teams, chats belong to the open workspace, teammates continue them with each sender named, and every older chat is its owner's Personal one.
+
+How the build differed from the plan, and why:
+
+- `components/account/workspace-sync.tsx` is new. After leaving a team, its chat titles stayed in the sidebar under "Personal" (still there after 15 s), because Clerk doesn't refresh the page then. It asks the server again when Clerk's open workspace isn't the one on screen, which took about 1 s.
+- `components/account/use-hydrated.ts` is new. Clerk's menu and the team name caused hydration errors in 6 of 8 loads, so both now wait for hydration. After that, 0 of 8.
+- The account menu uses Clerk's `UNSAFE_PortalProvider`. In the phone drawer, a modal `<dialog>`, Clerk's menu opened behind it. `Sheet` is also `overflow-visible`, so the menu isn't cut off.
+- Every studio tab renews its token on focus, not only team tabs, so Generate works again after using another tab.
+- Clerk's texts say "team" where we found "organization", and the sheet says which workspace is open.
+
+Verified: `check:jobs` (51 checks), `check:uploads` (23 checks), `check:auth` (7 entry points), lint, typecheck, build and migration status. In the browser with two Clerk test users: create, invite, join, switch, continue a chat, leave, Back and direct URLs after a switch, and two tabs on different teams (3 runs). The row counts match the backup from before the migration. Test data was removed.
+
+Spent: 0 generations.
+
+Not verified: a real invitation email, being removed by an admin while the studio is open, and a real image made inside a team in the browser (the checks used stored pictures).
+
+One prompt that would have produced this in one pass: "Build plan 08, render Clerk's parts only after hydration and inside the open dialog, and refresh when Clerk's open team isn't the one the server rendered."
 
 ## What we learned
 
-The system design takeaway in two or three sentences, written for a viewer.
+Ownership and authorship are two facts, so store both: the workspace decides who can see a chat, and the person decides whose allowance it uses. And when another service holds "which team is open", the page is only a copy of that answer, so compare the two and ask again when they differ.

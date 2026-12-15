@@ -38,7 +38,8 @@ export function Sheet({ open, onClose, label, children, className }: SheetProps)
         if (event.target === event.currentTarget) onClose();
       }}
       className={cx(
-        "fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-80 max-w-[85vw] border-0 border-r border-line bg-surface p-0 text-ink shadow-card backdrop:bg-ink/40",
+        // overflow-visible, so a menu opened inside can be wider than the panel. The content scrolls by itself.
+        "fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-80 max-w-[85vw] overflow-visible border-0 border-r border-line bg-surface p-0 text-ink shadow-card backdrop:bg-ink/40",
         className,
       )}
     >

@@ -1,11 +1,12 @@
 "use client";
 
-import { useClerk, useOrganization, UserButton } from "@clerk/nextjs";
+import { UNSAFE_PortalProvider as PortalProvider, useClerk, useOrganization, UserButton } from "@clerk/nextjs";
 import { Settings, Users } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AFTER_AUTH_URL } from "@/lib/auth-routes";
 import { accountAvatarAppearance, accountRowAppearance } from "@/lib/clerk-appearance";
 import { TeamsSheet } from "./teams-sheet";
+import { useHydrated } from "./use-hydrated";
 
 type AccountButtonProps = {
   /** row: avatar and name, full width (the sidebar). avatar: just the avatar (the top nav). */
@@ -22,29 +23,37 @@ export function AccountButton({ variant }: AccountButtonProps) {
   const { openOrganizationProfile } = useClerk();
   const { organization } = useOrganization();
   const [teamsOpen, setTeamsOpen] = useState(false);
+  const hydrated = useHydrated();
+  const ref = useRef<HTMLSpanElement>(null);
+  if (!hydrated) return null;
+
+  // Inside the phone drawer, a modal dialog, anything added to the page itself would open behind it.
+  const getContainer = () => ref.current?.closest("dialog") ?? null;
 
   return (
-    <>
-      <UserButton
-        showName={variant === "row"}
-        appearance={variant === "row" ? accountRowAppearance : accountAvatarAppearance}
-      >
-        <UserButton.MenuItems>
-          <UserButton.Action
-            label="Switch or create a team"
-            labelIcon={<Users aria-hidden strokeWidth={1.75} className="size-4" />}
-            onClick={() => setTeamsOpen(true)}
-          />
-          {organization && (
+    <span ref={ref} className="contents">
+      <PortalProvider getContainer={getContainer}>
+        <UserButton
+          showName={variant === "row"}
+          appearance={variant === "row" ? accountRowAppearance : accountAvatarAppearance}
+        >
+          <UserButton.MenuItems>
             <UserButton.Action
-              label="Manage team"
-              labelIcon={<Settings aria-hidden strokeWidth={1.75} className="size-4" />}
-              onClick={() => openOrganizationProfile({ afterLeaveOrganizationUrl: AFTER_AUTH_URL })}
+              label="Switch or create a team"
+              labelIcon={<Users aria-hidden strokeWidth={1.75} className="size-4" />}
+              onClick={() => setTeamsOpen(true)}
             />
-          )}
-        </UserButton.MenuItems>
-      </UserButton>
+            {organization && (
+              <UserButton.Action
+                label="Manage team"
+                labelIcon={<Settings aria-hidden strokeWidth={1.75} className="size-4" />}
+                onClick={() => openOrganizationProfile({ afterLeaveOrganizationUrl: AFTER_AUTH_URL, getContainer })}
+              />
+            )}
+          </UserButton.MenuItems>
+        </UserButton>
+      </PortalProvider>
       <TeamsSheet open={teamsOpen} onClose={() => setTeamsOpen(false)} />
-    </>
+    </span>
   );
 }

@@ -4,6 +4,7 @@ import { Zap } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { startChat } from "@/app/studio/actions";
+import { useTabReturn } from "@/components/account/use-tab-return";
 import { WorkspaceName } from "@/components/account/workspace-name";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
@@ -45,6 +46,8 @@ export function EmptyStudio({ workspaceId, inTeam }: EmptyStudioProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Puts this tab's team back in the session, so Generate works after using another tab.
+  useTabReturn(noop);
 
   // Next.js keeps this page mounted but hidden after it opens the new chat,
   // which runs effect cleanups. Empty the form then, so New chat starts fresh.

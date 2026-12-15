@@ -53,6 +53,27 @@ export const clerkLocalization = {
   signUp: {
     start: { actionText: "Already have an account?", actionLink: "Sign in" },
   },
+  // Clerk says organization. AdMuse says team.
+  organizationSwitcher: { personalWorkspace: "Personal" },
+  organizationList: {
+    createOrganization: "Create a team",
+    action__createOrganization: "Create a team",
+  },
+  createOrganization: { title: "Create a team", formButtonSubmit: "Create team" },
+  organizationProfile: {
+    navbar: { title: "Team", description: "Manage your team." },
+    start: { profileSection: { title: "Team profile" } },
+    profilePage: {
+      dangerSection: {
+        leaveOrganization: {
+          title: "Leave team",
+          messageLine1: "You will lose access to this team and its chats. What you made stays with the team.",
+          messageLine2: "You can only come back with a new invitation.",
+          successMessage: "You have left the team.",
+        },
+      },
+    },
+  },
 } satisfies ProviderProps["localization"];
 
 /** A leading icon drawn as a mask in ink, 20 px, centered on the 48 px field. */
@@ -122,6 +143,8 @@ export const accountRowAppearance = {
     avatarBox: "size-10",
     userButtonPopoverCard: "rounded-xl border border-line bg-surface shadow-card",
     userButtonPopoverActionButton: "text-label text-ink hover:bg-mint-soft",
+    // Our own items, such as the team ones.
+    userButtonPopoverCustomItemButton: "text-label text-ink hover:bg-mint-soft",
     userPreviewMainIdentifier: "text-label font-semibold text-ink",
     userPreviewSecondaryIdentifier: "text-caption text-ink-muted",
   },
@@ -146,6 +169,7 @@ export const accountAvatarAppearance = {
     avatarBox: "size-10 lg:size-13",
     userButtonPopoverCard: accountRowAppearance.elements.userButtonPopoverCard,
     userButtonPopoverActionButton: accountRowAppearance.elements.userButtonPopoverActionButton,
+    userButtonPopoverCustomItemButton: accountRowAppearance.elements.userButtonPopoverCustomItemButton,
     userPreviewMainIdentifier: accountRowAppearance.elements.userPreviewMainIdentifier,
     userPreviewSecondaryIdentifier: accountRowAppearance.elements.userPreviewSecondaryIdentifier,
   },

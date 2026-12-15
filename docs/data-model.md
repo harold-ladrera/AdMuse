@@ -1,12 +1,13 @@
 # AdMuse data model
 
-Agreed on 2026-12-15. Change it only with the user, and with a migration.
+Agreed on 2026-12-15, with teams added the same day (plan 08). Change it only with the user, and with a migration.
 
 ## Diagram
 
 ```mermaid
 erDiagram
-    User ||--o{ Chat : owns
+    User |o--o{ Message : sends
+    User ||--o{ Generation : "asks and pays for"
     User ||--o{ UsagePeriod : "uses per month"
     Chat ||--|{ Message : contains
     Chat ||--o{ Asset : holds
@@ -27,7 +28,7 @@ erDiagram
     }
     Chat {
         uuid id PK
-        text userId FK
+        text workspaceId "Clerk team id, or user id for Personal"
         text title
         uuid selectedAssetId FK "nullable"
         timestamptz createdAt
@@ -39,13 +40,14 @@ erDiagram
         uuid chatId FK
         int position "unique in the chat"
         text role "user or assistant"
+        text senderId FK "filled for user messages"
         text text
         uuid photoAssetId FK "nullable"
         timestamptz createdAt
     }
     Asset {
         uuid id PK
-        text userId FK
+        text workspaceId FK "the chat's"
         uuid chatId FK
         text kind "upload or generated"
         uuid generationId FK "unique, null for uploads"
@@ -62,7 +64,8 @@ erDiagram
     }
     Generation {
         uuid id PK
-        text userId FK
+        text userId FK "who asked, and pays"
+        text workspaceId FK "the chat's"
         uuid chatId FK
         uuid messageId FK
         uuid sourceAssetId FK
@@ -97,7 +100,14 @@ erDiagram
 
 ## Not stored
 
-Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudinary), square and 4 by 5 crops and downloads (signed links).
+Email, name and plan (Clerk), teams, their names, members and invitations (Clerk), plan limits (`lib/plans.ts`), image files (Cloudinary), square and 4 by 5 crops and downloads (signed links).
+
+## Workspace
+
+- Not a table. It is the Clerk team open in the session, or the user's own id for Personal. Chats, assets and jobs carry it as `workspaceId`.
+- Everyone in a team reads and continues its chats. A chat from any other workspace looks like one that doesn't exist, even to the person who made it.
+- `workspaceId` has no foreign key, because Clerk owns teams. A check requires it to start with `user_` or `org_`.
+- Usage, credits, idempotency keys and unsent uploads belong to the person, never to the team.
 
 ## User
 
@@ -117,6 +127,7 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 - The user's message and AdMuse's reply are saved together.
 - `position` sets the order. Sending updates the Chat row first, which locks it, so two tabs can't take the same position.
 - User text is 1 to 500 characters. Replies are short fixed lines written by the app. There is no text AI.
+- `senderId` is who wrote the prompt. It is filled exactly when `role` is `user`.
 - `photoAssetId` is the upload used by that message. A chat's first message needs one. The latest photo carries on until replaced, and the chat list shows the first.
 - Button jobs (Background, Remove, 16 by 9) also add a message pair, such as "Resize to 16:9". Messages are never edited.
 
@@ -130,6 +141,7 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 ## Generation
 
 - One row is one image. It is the job queue. The record of charges is CreditEntry.
+- `userId` is who asked, and their month is charged, even in a teammate's chat.
 - `action` is `generate`, `edit`, `background`, `remove` or `fill`. The source is a product photo for `generate` and an ad for the others.
 - `status` goes queued, running, then succeeded or failed, and never back. `failureCode` is filled exactly when failed, and the app turns it into a sentence.
 - "Try again" adds a new job in the same message with `retryOfId` set, and the screen shows only the latest attempt. A job can be retried once, only if it failed, and a retry is charged like any job.
@@ -162,7 +174,8 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 ## Deleting
 
 - **Chat.** Hidden at once, and spent credits are not returned. Running jobs finish or refund as normal. 35 days after `deletedAt`, a cleanup removes the Cloudinary files and then the rows. The wait is only there so support can undo a mistake, and it can be shortened freely, as long as running jobs have finished. Credit entries stay. The delete dialog says files are kept for about a month.
-- **Account.** Clerk removes the sign in and sends a signed `user.deleted` webhook, which sets `User.deletedAt`. The cleanup waits a few minutes so running jobs can end and old sessions expire, then removes every file and then every row, credit entries included. There is no undo.
+- **Account.** Clerk removes the sign in and sends a signed `user.deleted` webhook, which sets `User.deletedAt`. The cleanup waits a few minutes so running jobs can end and old sessions expire, then removes their Personal files and then those rows. What they made in a team stays with the team, so their `User` row (only an id) and the months those jobs point at stay too. There is no undo.
+- **Team.** Deleting one is turned off in Clerk, because its chats would have no owner. It needs its own cleanup first.
 - Files always go before rows, because rows are the only list of files. Include `generations/<id>` for every job, even failed ones, because a late result may exist. Cleanup is safe to run again after a partial failure.
 - **Accepted risk:** deleting an account and signing up again gives 10 new free generations.
 
@@ -171,7 +184,8 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 | Rule | How |
 |---|---|
 | Linked rows share one chat | Foreign keys that include `chatId`: Chat to selected Asset, Message to photo, Asset to parent and Generation, Generation to Message, source and retried job |
-| Linked rows share one owner | Asset and Generation reference Chat by (`chatId`, `userId`) |
+| Linked rows share one workspace | Asset and Generation reference Chat by (`chatId`, `workspaceId`) |
+| Every prompt has a sender | `senderId` references User, and a check fills it exactly when `role` is `user` |
 | One position per chat | Unique (`chatId`, `position`) |
 | No double jobs | Unique (`userId`, `idempotencyKey`) |
 | One image per job, one retry per job | Unique `generationId`, unique `retryOfId` |
@@ -181,7 +195,7 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 
 The code enforces the rest: the selected Asset is generated, a message photo is an upload, jobs attach to assistant messages, only failed jobs are retried, and status moves forward.
 
-**Indexes:** Chat (`userId`, `updatedAt` descending) where not deleted, Chat (`deletedAt`) where deleted, Asset (`chatId`), Generation (`messageId`), CreditEntry (`userId`, `periodStart`), and Generation (`status`, `createdAt`) where queued or running.
+**Indexes:** Chat (`workspaceId`, `updatedAt` descending) where not deleted, Chat (`deletedAt`) where deleted, Asset (`chatId`), Generation (`messageId`), CreditEntry (`userId`, `periodStart`), and Generation (`status`, `createdAt`) where queued or running.
 
 ## For the plans that build this
 

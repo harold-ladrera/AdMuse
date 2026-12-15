@@ -45,9 +45,11 @@ function previewState(variations: Variation[]): PreviewState {
  * the two share: the chosen variation, the size, and the phone view.
  */
 export function ChatWorkspace({ chat, inTeam }: { chat: WorkspaceChat; inTeam: boolean }) {
-  // Shows what teammates sent while this tab was away.
   const router = useRouter();
-  useTabReturn(() => router.refresh(), inTeam);
+  useTabReturn(() => {
+    // Shows what teammates sent while this tab was away.
+    if (inTeam) router.refresh();
+  });
 
   const messages = useLiveVariations(chat.messages);
   const allVariations = messages.flatMap((m) => m.variations);
