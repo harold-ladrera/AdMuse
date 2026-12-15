@@ -50,7 +50,7 @@ async function makeChat(userId: string) {
       format: "png",
       bytes: 100,
     });
-    return queueAds(tx, userId, { chatId, position: 1, prompt: "check", photoAssetId: photo.id, requestKey: randomUUID() });
+    return queueAds(tx, userId, { chatId, position: 1, prompt: "check", sourceAssetId: photo.id, withPhoto: true, requestKey: randomUUID() });
   });
   return { chatId, jobIds };
 }

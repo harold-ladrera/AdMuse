@@ -36,14 +36,22 @@ async function ensurePeriod(tx: Tx, userId: string): Promise<string> {
   return periodStart;
 }
 
-type AdRequest = { chatId: string; position: number; prompt: string; photoAssetId: string; requestKey: string };
+type AdRequest = {
+  chatId: string;
+  position: number;
+  prompt: string;
+  sourceAssetId: string;
+  /** Only when this message brings the photo. Later messages carry on with it. */
+  withPhoto: boolean;
+  requestKey: string;
+};
 
 /** Adds the user's message, AdMuse's reply and the reply's queued jobs. Returns the job ids. */
 export async function queueAds(tx: Tx, userId: string, request: AdRequest): Promise<string[]> {
-  const { chatId, position, prompt, photoAssetId, requestKey } = request;
+  const { chatId, position, prompt, sourceAssetId, withPhoto, requestKey } = request;
   const { Message, Generation } = tx.orm.public;
   const periodStart = await ensurePeriod(tx, userId);
-  await Message.create({ chatId, position, role: "user", text: prompt, photoAssetId });
+  await Message.create({ chatId, position, role: "user", text: prompt, photoAssetId: withPhoto ? sourceAssetId : null });
   const reply = await Message.create({ chatId, position: position + 1, role: "assistant", text: REPLY });
 
   const jobIds: string[] = [];
@@ -54,7 +62,7 @@ export async function queueAds(tx: Tx, userId: string, request: AdRequest): Prom
       userId,
       chatId,
       messageId: reply.id,
-      sourceAssetId: photoAssetId,
+      sourceAssetId,
       action: "generate",
       prompt,
       status: "queued",
@@ -112,7 +120,8 @@ export async function sendPromptToChat(
       chatId,
       position: last.position + 1,
       prompt,
-      photoAssetId: photo.photoAssetId,
+      sourceAssetId: photo.photoAssetId,
+      withPhoto: false,
       requestKey: requestId,
     });
     return { ok: true, jobIds };

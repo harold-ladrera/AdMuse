@@ -56,6 +56,8 @@ export function VariationTile({ variation, number, onRetry, retrying = false }: 
               icon={RotateCcw}
               loading={retrying}
               aria-label={`Try again, variation ${number}`}
+              // Two tiles share a phone's width, so only the words fit.
+              className="max-sm:px-2 max-sm:[&_svg]:hidden"
               onClick={() => onRetry(variation.id)}
             >
               Try again

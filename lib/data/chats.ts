@@ -66,7 +66,7 @@ async function saveChat(userId: string, uploadId: string, prompt: string, photo:
     await ensureUser(tx, userId);
     await Chat.create({ id: chatId, userId, title: shorten(prompt, TITLE_MAX) });
     const asset = await Asset.create({ userId, chatId, kind: "upload", ...photo });
-    return queueAds(tx, userId, { chatId, position: 1, prompt, photoAssetId: asset.id, requestKey: uploadId });
+    return queueAds(tx, userId, { chatId, position: 1, prompt, sourceAssetId: asset.id, withPhoto: true, requestKey: uploadId });
   });
   return { chatId, jobIds };
 }

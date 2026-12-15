@@ -55,8 +55,8 @@ export function useLiveVariations<M extends Message>(messages: M[]): M[] {
         const response = await fetch(`/api/messages/${id}/variations`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
         });
-        // Signed out, or the chat was deleted elsewhere. Asking again won't help.
-        if (response.status === 401 || response.status === 404) return;
+        // Signed out (proxy.ts redirects to sign in), or the chat was deleted elsewhere. Asking again won't help.
+        if (response.redirected || response.status === 401 || response.status === 404) return;
         if (!response.ok) throw new Error(`Status ${response.status}`);
         const { variations } = answerSchema.parse(await response.json());
         if (controller.signal.aborted) return;

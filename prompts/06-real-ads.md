@@ -1,6 +1,6 @@
 # 06 · Real ads
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -108,10 +108,10 @@ This plan's tests make **6 real images at most**: 1 in step 1, 2 in a new chat, 
 - [x] 1. `lib/cloudinary/generations.ts` (start, check, find, make private), `scripts/setup-cloudinary.ts` (the preset `admuse_results`: signed, overwrite off, folder `generations`) and `scripts/check-provider.ts`. (check: one real image ends up private, in the right folder, 1024 × 1280. The old public URL is refused. Write the credits and seconds here) Result: 6 credits and 31 s. The API ignores the preset's folder as well as its type, so the job also sets the folder after the rename. The user approved the 5 remaining images at this price.
 - [x] 2. `lib/jobs/` and the writes in `lib/data/`. (check: `npm run check:jobs` passes)
 - [x] 3. `startChat`, `sendPrompt`, `retryVariation`, the variations route and the route version of `requireUserId()`. (check: `npm run check:auth` counts 4 actions and 1 route)
-- [ ] 4. The studio: live tiles, Try again, sending in a chat and the new copy. (check: a new chat in the browser as the Clerk test user, 2 real images)
-- [ ] 5. Crash test: send in that chat, stop the server once both jobs have a task id, start it again and open the chat. (check: both ads finish with the same task ids and no second start, 2 real images)
-- [ ] 6. Retry test: a job that Cloudinary refuses at no cost, then Try again with a valid source. (check: the tile goes Failed, Waiting, Generating, done, 1 real image)
-- [ ] 7. Run everything under Verification, then close out.
+- [x] 4. The studio: live tiles, Try again, sending in a chat and the new copy. (check: a new chat in the browser as the Clerk test user, 2 real images)
+- [x] 5. Crash test: send in that chat, stop the server once both jobs have a task id, start it again and open the chat. (check: both ads finish with the same task ids and no second start, 2 real images)
+- [x] 6. Retry test: a job that Cloudinary refuses at no cost, then Try again with a valid source. (check: the tile goes Failed, Waiting, Generating, done, 1 real image)
+- [x] 7. Run everything under Verification, then close out.
 
 ## Files
 
@@ -152,4 +152,24 @@ This plan's tests make **6 real images at most**: 1 in step 1, 2 in a new chat, 
 
 ## Result
 
+Shipped as planned: 2 ads per prompt in new and existing chats, live tiles, Try again, private results, and recovery after a crash.
+
+How the build differed from the plan, and why:
+
+- One image costs 6 Image Generation credits, not the 5 or less assumed. The user approved the 5 remaining test images at that price.
+- The API ignores the preset's folder as well as its type, so the job also sets the folder.
+- Cloudinary answers 422 both when it refuses a prompt and when it can't read the photo. Only the first tells the user to try other words.
+- Follow-up messages don't hold the photo, because the data model says only the message that brings a photo does. The job still uses the latest one.
+- A signed out request to the variations route gets `proxy.ts`'s redirect, not the route's 401, so the polling also stops on a redirect.
+- The retry test used jobs marked failed in the database. A start that Cloudinary really refuses is covered by `check:jobs`.
+- A layout fix: hidden radios in long chats stretched the desktop page past the screen.
+
+Verified: `check:jobs` (20 checks), `check:uploads` (20 checks), `check:auth`, lint, typecheck and build. In the browser as the Clerk test user: a new chat finished in 40 s, and a double click on Generate made one chat. With the server killed mid generation, both ads finished after the restart with the same task ids, and exactly 12 credits were used for the 2 images. A double click on Try again made one retry, done in 34 s. All 5 ads were `authenticated`, with no public copy, and `used` stayed 0. Test data was removed.
+
+Not verified: a prompt that the content check really refuses, a failed task from Cloudinary (its docs don't show one), running out of credits, and a host other than this computer. `check:provider` failed its folder line before the fix and wasn't run again, because it costs 6 credits. The folder was confirmed on the 5 ads instead. The retry preview change came after the last real image, so it was only tested up to the click.
+
+One prompt that would have produced this in one pass: "Build plan 06, set the folder and the type after each result, keep the photo only on the message that brings it, and treat a redirect as signed out."
+
 ## What we learned
+
+Write down the work and the name of its result before paying for it. Then a crash leaves a question, "does this file exist?", and not a guess, so recovery only has to look and never pays twice.

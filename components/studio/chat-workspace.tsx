@@ -87,16 +87,23 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
   function retry(ids: string[]) {
     if (retrying) return;
     setActionError(null);
+    // The preview follows a new attempt of the latest ads.
+    if (latest.some((v) => ids.includes(v.id))) setSelectedId(null);
     startRetrying(async () => {
       for (const generationId of ids) await run(() => retryVariation({ generationId }));
     });
   }
 
-  // Stay at the newest message.
+  // Stay at the newest message. The list is `relative`, or its hidden radios stretch the page.
   const listRef = useRef<HTMLOListElement>(null);
+  const shownCount = useRef(messages.length);
   useEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    // On phones the page scrolls, not the list. Move it only for a message that was just sent.
+    if (messages.length > shownCount.current) list.lastElementChild?.scrollIntoView({ block: "center" });
+    shownCount.current = messages.length;
   }, [chat.id, messages.length]);
 
   function select(id: string) {
@@ -113,7 +120,7 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
             <Tag variant="accent" icon={Zap} className="self-start">
               AI product ad generator
             </Tag>
-            <ol ref={listRef} aria-label="Messages" className="-mr-3 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pr-3">
+            <ol ref={listRef} aria-label="Messages" className="relative -mr-3 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pr-3">
               {messages.map((message) => (
                 <Message
                   key={message.id}
