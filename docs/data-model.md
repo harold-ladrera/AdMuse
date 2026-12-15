@@ -7,8 +7,7 @@ Agreed on 2026-12-15, with teams added the same day (plan 08). Change it only wi
 ```mermaid
 erDiagram
     User |o--o{ Message : sends
-    User ||--o{ Generation : "asks and pays for"
-    User ||--o{ UsagePeriod : "uses per month"
+    User ||--o{ Generation : "asks for"
     Chat ||--|{ Message : contains
     Chat ||--o{ Asset : holds
     Chat |o--o| Asset : "selected ad"
@@ -47,7 +46,7 @@ erDiagram
     }
     Asset {
         uuid id PK
-        text workspaceId FK "the chat's"
+        text workspaceId FK "the chat's, and pays"
         uuid chatId FK
         text kind "upload or generated"
         uuid generationId FK "unique, null for uploads"
@@ -64,7 +63,7 @@ erDiagram
     }
     Generation {
         uuid id PK
-        text userId FK "who asked, and pays"
+        text userId FK "who asked"
         text workspaceId FK "the chat's"
         uuid chatId FK
         uuid messageId FK
@@ -83,13 +82,13 @@ erDiagram
         timestamptz finishedAt "nullable"
     }
     UsagePeriod {
-        text userId PK, FK
+        text workspaceId PK "who pays"
         date periodStart PK "first day, UTC"
         int used
     }
     CreditEntry {
         uuid id PK
-        text userId FK
+        text workspaceId FK
         date periodStart FK
         int amount "charge above 0, refund below 0"
         text reason "charge or refund"
@@ -107,7 +106,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 - Not a table. It is the Clerk team open in the session, or the user's own id for Personal. Chats, assets and jobs carry it as `workspaceId`.
 - Everyone in a team reads and continues its chats. A chat from any other workspace looks like one that doesn't exist, even to the person who made it.
 - `workspaceId` has no foreign key, because Clerk owns teams. A check requires it to start with `user_` or `org_`.
-- Usage, credits, idempotency keys and unsent uploads belong to the person, never to the team. Paid teams will change this for usage and credits (see UsagePeriod).
+- The open workspace pays, so usage and credits belong to it. Idempotency keys and unsent uploads belong to the person.
 
 ## User
 
@@ -142,7 +141,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 ## Generation
 
 - One row is one image. It is the job queue. The record of charges is CreditEntry.
-- `userId` is who asked, and their month is charged, even in a teammate's chat.
+- `userId` is who asked. The job's workspace pays, from the month in `periodStart`.
 - `action` is `generate`, `edit`, `background`, `remove` or `fill`. The source is a product photo for `generate` and an ad for the others.
 - `status` goes queued, running, then succeeded or failed, and never back. `failureCode` is filled exactly when failed, and the app turns it into a sentence.
 - "Try again" adds a new job in the same message with `retryOfId` set, and the screen shows only the latest attempt. A job can be retried once, only if it failed, and a retry is charged like any job.
@@ -150,9 +149,9 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 
 ## UsagePeriod
 
-- One row per user per UTC month, added with the month's first job. No row means 0 used, so nothing needs resetting.
-- The limit isn't stored. Upgrading raises it at once and keeps `used`. After a downgrade, a user over the limit waits for next month.
-- Not built yet: ads made in a paid team use the team's shared 600 a month (plan 10). Billing needs a monthly row that belongs to a team, and a refund goes back to whoever paid, the team or the person.
+- One row per workspace per UTC month, added with the month's first job. No row means 0 used, so nothing needs resetting.
+- The limit isn't stored. Upgrading raises it at once and keeps `used`. After a downgrade, a workspace over the limit waits for next month.
+- A paid team shares one row of 600. A team without a plan has a limit of 0, so nobody can generate in it, and a person's own Pro doesn't help there. `workspaceId` has no foreign key and the same `user_` or `org_` check as Chat.
 
 ## CreditEntry
 
@@ -166,12 +165,12 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 
 1. In one transaction, save the messages, add the cost to `used` only if `used + cost <= limit` (one SQL statement), and add the jobs with one `charge` entry each.
 2. Call Cloudinary only after it commits.
-3. A failure marks the job failed and subtracts its cost from its own `periodStart` month and adds a `refund` entry, in one transaction.
+3. A failure, only if this call moved the status, marks the job failed and subtracts its cost from its own `periodStart` month and adds a `refund` entry, in one transaction.
 
 - **Not enough left:** nothing is made or charged, and the app says how many are left.
 - **Repeats:** `idempotencyKey` is unique per user, and each variation has its own key. A repeat hits the unique rule, rolls back, and returns the existing jobs. Before answering "not enough left", look for the key, because the first click may have spent the last credits.
 - **Failed always means refunded**, so there is no refund column.
-- **Self check:** `used` equals the sum of `amount` in that user's entries for that month. This works for every month, even after chats are erased. Jobs that still exist are checked too: each has one charge, and a refund exactly when it failed.
+- **Self check:** `used` equals the sum of `amount` in that workspace's entries for that month. `npm run check:credits` proves it. This works for every month, even after chats are erased. Jobs that still exist are checked too: each has one charge, and a refund exactly when it failed.
 
 ## Deleting
 
@@ -197,11 +196,11 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 
 The code enforces the rest: the selected Asset is generated, a message photo is an upload, jobs attach to assistant messages, only failed jobs are retried, and status moves forward.
 
-**Indexes:** Chat (`workspaceId`, `updatedAt` descending) where not deleted, Chat (`deletedAt`) where deleted, Asset (`chatId`), Generation (`messageId`), CreditEntry (`userId`, `periodStart`), and Generation (`status`, `createdAt`) where queued or running.
+**Indexes:** Chat (`workspaceId`, `updatedAt` descending) where not deleted, Chat (`deletedAt`) where deleted, Asset (`chatId`), Generation (`messageId`), CreditEntry (`workspaceId`, `periodStart`), and Generation (`status`, `createdAt`) where queued or running.
 
 ## For the plans that build this
 
 - **Database:** some tables point at each other (Chat and Asset, Asset and Generation). Prove on a real database that Prisma 8 supports these multi-column foreign keys and that erasing a chat and a user works.
 - **Database:** replace the sample reply "Prefer any specific style or mood?", because replies are fixed lines.
 - **Account deletion:** the webhook has no signed in user, so it verifies Clerk's signature instead of calling `requireUserId()`. `proxy.ts` and `check:auth` each need an exception for that one route.
-- **Billing:** decide how much history Free users see (`full_history`). It filters what is shown and needs no column.
+- **History (built):** Free and unpaid teams see chats active in the last 30 days. It filters by `updatedAt` when reading and needs no column.

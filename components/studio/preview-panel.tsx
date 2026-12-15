@@ -295,7 +295,8 @@ export function PreviewPlaceholder({ state, onRetry, retrying }: PreviewPlacehol
         )}
       />
       <p className="font-display text-h2 text-ink">{look.title}</p>
-      {look.body && <p className="max-w-60 text-body text-ink-muted">{look.body}</p>}
+      {/* The failed text offers a retry, so it needs one. */}
+      {look.body && (state !== "failed" || onRetry) && <p className="max-w-60 text-body text-ink-muted">{look.body}</p>}
       {state === "failed" && onRetry && (
         <Button variant="secondary" size="sm" icon={RotateCcw} loading={retrying} onClick={onRetry}>
           Try again

@@ -15,7 +15,7 @@ const RATIOS = [
 const RATIOS_WITH_COST = [
   { value: "1:1", label: "1:1" },
   { value: "4:5", label: "4:5" },
-  { value: "16:9", label: "16:9", note: "1 credit", disabled: true },
+  { value: "16:9", label: "16:9", note: "1 generation", disabled: true },
 ];
 
 export function RatioCostDemo() {

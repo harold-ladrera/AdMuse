@@ -1,6 +1,6 @@
 # 11 · Billing
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -120,14 +120,14 @@ Defaults picked:
 
 ## Steps
 
-- [ ] 1. Create the features and the two plans in Clerk's dev instance, `dry_run` first. Add `npm run check:plans`, which compares Clerk's keys, prices, payers and features with `lib/plans.ts`. (check: it passes, and fails when a price in `lib/plans.ts` is changed)
-- [ ] 2. Contract, migration `bill_workspaces`, seed and `docs/data-model.md`. (check: read the planned SQL, apply it, status is clean, 2 usage rows and 19 entries are unchanged)
-- [ ] 3. `lib/entitlements.ts` and `requireMember()`. (check: a small test with made up tokens, including a Pro member inside an unpaid team, who gets 0)
-- [ ] 4. Charge and refund in `lib/data/generations.ts`, the variation count, and `npm run check:credits`. Update `check:jobs` for the new payer. (check: both pass)
-- [ ] 5. Entitlements in the actions and reads: limits, history, 800 px. (check: a Free URL returns at most 800 px from Cloudinary, and a Pro one returns 1280)
-- [ ] 6. Studio: pill, composer line, variation choice, not enough left, unpaid team. (check: screenshots of Free, Pro, unpaid team and paid team)
-- [ ] 7. Pricing buttons and checkout. (check: buy Pro as a person and Team as an admin with the test card, and the pill changes without a reload)
-- [ ] 8. Verification below, then close out.
+- [x] 1. Create the features and the two plans in Clerk's dev instance, `dry_run` first. Add `npm run check:plans`, which compares Clerk's keys, prices, payers and features with `lib/plans.ts`. (check: it passes, and fails when a price in `lib/plans.ts` is changed)
+- [x] 2. Contract, migration `bill_workspaces`, seed and `docs/data-model.md`. (check: read the planned SQL, apply it, status is clean, 2 usage rows and 19 entries are unchanged)
+- [x] 3. `lib/entitlements.ts` and `requireMember()`. (check: a small test with made up tokens, including a Pro member inside an unpaid team, who gets 0)
+- [x] 4. Charge and refund in `lib/data/generations.ts`, the variation count, and `npm run check:credits`. Update `check:jobs` for the new payer. (check: both pass)
+- [x] 5. Entitlements in the actions and reads: limits, history, 800 px. (check: a Free URL returns at most 800 px from Cloudinary, and a Pro one returns 1280)
+- [x] 6. Studio: pill, composer line, variation choice, not enough left, unpaid team. (check: screenshots of Free, Pro, unpaid team and paid team)
+- [x] 7. Pricing buttons and checkout. (check: buy Pro as a person and Team as an admin with the test card, and the pill changes without a reload)
+- [x] 8. Verification below, then close out.
 
 ## Files
 
@@ -171,4 +171,30 @@ Defaults picked:
 
 ## Result
 
+Shipped. People buy Pro and team admins buy Team in Clerk's checkout. The open workspace pays, and the header shows its plan and what is left.
+
+Checked in a real browser with two Clerk test users and the test card:
+
+- Pro: "Free · 10 left" became "Pro · 200 left" about 4 s after paying, without a reload. With 8 already used it became 192.
+- Team: 0 became 600 for the admin, and for the member too. In the unpaid team both saw "No plan", also the admin who had their own Pro. The invitation still worked. Clerk refused the member's checkout itself (403 `missing_organization_permission`).
+- One real Background, double clicked: 3 left became 2, once.
+- Stuck jobs failed and the header went 0, 2, 3 by itself. Two jobs in a team whose plan had ended were refunded to the team.
+- Cancelling Pro kept Pro, with Free marked as upcoming. Ending it hid a chat last used 40 days ago, and its file and rows stayed.
+- The same ad came from Cloudinary at 640 × 800 on Free and 1122 × 1402 (its own full size) on Pro.
+
+`check:credits` passes 39 checks and `check:jobs` 69. After everything, `used` equals the ledger for every workspace.
+
+Different from the plan:
+
+- The preview has no fixed 1280 px limit to test on Pro. An HD ad is shown at its own size.
+- The composer and the unpaid team notice open checkout directly, not the pricing page.
+- The Free card also lists its 800 px and 30 day limits, because a limit should be visible before someone hits it.
+- Found while testing: the preview said "You can try again" in a team that can't. Fixed.
+
+Not changed: the chat list has a sideways scrollbar on Windows (`-mx-2`, from plan 02).
+
+One prompt that would have produced this in one pass: "Charge the open workspace with one conditional update in the transaction that queues the job, refund in the one that fails it, read the limit from Clerk's signed session with scoped has() checks, and open Clerk's CheckoutButton from our own pricing cards."
+
 ## What we learned
+
+Let the database decide who gets the last one. Reading what is left and then subtracting lets five requests all see "1 left", while one conditional update lets exactly one through. The repeat check comes before the limit, or a double click on the last generation would look like running out.
