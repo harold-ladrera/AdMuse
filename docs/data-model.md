@@ -111,7 +111,7 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 ## User
 
 - Added with the first write, so signing in alone stores nothing.
-- `deletedAt` blocks new work while the account is being erased.
+- `deletedAt` blocks new work from the moment the account is being deleted, and stays set.
 
 ## Chat
 
@@ -174,8 +174,8 @@ Email, name and plan (Clerk), teams, their names, members and invitations (Clerk
 
 ## Deleting
 
-- **Chat.** Hidden at once, and spent credits are not returned. Running jobs finish or refund as normal. 35 days after `deletedAt`, a cleanup removes the Cloudinary files and then the rows. The wait is only there so support can undo a mistake, and it can be shortened freely, as long as running jobs have finished. Credit entries stay. The delete dialog says files are kept for about a month.
-- **Account.** Clerk removes the sign in and sends a signed `user.deleted` webhook, which sets `User.deletedAt`. The cleanup waits a few minutes so running jobs can end and old sessions expire, then removes their Personal files and then those rows. What they made in a team stays with the team, so their `User` row (only an id) and the months those jobs point at stay too. There is no undo.
+- **Chat.** Hidden at once, and spent credits are not returned. Running jobs finish or refund as normal. 35 days after `deletedAt`, `npm run clean:chats` removes the Cloudinary files and then the rows. The wait is only there so support can undo a mistake, and it can be shortened freely, as long as running jobs have finished. Credit entries stay. The delete dialog says files are kept for about a month.
+- **Account.** The person deletes it on their profile, and it runs in that request: refuse a team's only admin, set `User.deletedAt` (which blocks new work), end Personal jobs, end their own paid plan, delete their Personal files, delete those rows, and delete the Clerk user last. A failed step leaves the sign in, so trying again finishes it. What they made in a team stays with the team, including photos, which are in the person's upload folder, so never delete that folder by its name. Their `User` row (only an id) stays for good, because team messages point at it. There is no undo. Clerk's own "Delete account" must stay off, because it would skip all this (`npm run check:plans` proves it).
 - **Team.** Deleting one is turned off in Clerk, because its chats would have no owner. It needs its own cleanup first.
 - Files always go before rows, because rows are the only list of files. Include `generations/<id>` for every job, even failed ones, because a late result may exist. Cleanup is safe to run again after a partial failure.
 - **Accepted risk:** deleting an account and signing up again gives 10 new free generations.
@@ -202,5 +202,5 @@ The code enforces the rest: the selected Asset is generated, a message photo is 
 
 - **Database:** some tables point at each other (Chat and Asset, Asset and Generation). Prove on a real database that Prisma 8 supports these multi-column foreign keys and that erasing a chat and a user works.
 - **Database:** replace the sample reply "Prefer any specific style or mood?", because replies are fixed lines.
-- **Account deletion:** the webhook has no signed in user, so it verifies Clerk's signature instead of calling `requireUserId()`. `proxy.ts` and `check:auth` each need an exception for that one route.
+- **Account deletion (built):** runs in the app with Clerk last, so there is no webhook.
 - **History (built):** Free and unpaid teams see chats active in the last 30 days. It filters by `updatedAt` when reading and needs no column.
