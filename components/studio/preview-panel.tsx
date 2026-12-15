@@ -4,7 +4,7 @@ import { Crop, Download, ImageIcon, LoaderCircle, Pencil, RotateCcw, TriangleAle
 import { Barcode } from "@/components/ui/barcode";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
-import { cx } from "@/components/ui/cx";
+import { cx, focusRing } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
 import type { Variation } from "@/lib/data/studio-types";
 import { VariationStrip } from "./variation-strip";
@@ -37,6 +37,11 @@ type PreviewPanelProps = {
   /** Try again for every failed ad of the latest message. */
   onRetry?: () => void;
   retrying?: boolean;
+  /** Starts an edit of the selected ad. */
+  onEdit?: () => void;
+  canEdit?: boolean;
+  /** A new version of an ad is on its way. */
+  changing?: boolean;
 };
 
 const IMAGE_SIZES = "(min-width: 1280px) 430px, (min-width: 768px) 45vw, 90vw";
@@ -52,8 +57,11 @@ export function PreviewPanel({
   state,
   onRetry,
   retrying,
+  onEdit,
+  canEdit = false,
+  changing = false,
 }: PreviewPanelProps) {
-  const done = variations.filter((v) => v.status === "succeeded");
+  const done = variations.filter((v) => v.status === "succeeded").sort((a, b) => a.version - b.version);
   const selected = done.find((v) => v.id === selectedId);
 
   return (
@@ -76,6 +84,34 @@ export function PreviewPanel({
         <Barcode orientation="vertical" className="hidden h-50 w-3 shrink-0 sm:block" />
       </div>
 
+      {selected && (
+        <div className="-mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-caption text-ink-muted">
+          <p>
+            Version {selected.version}
+            {selected.from && (
+              <>
+                {" · from "}
+                <button
+                  type="button"
+                  onClick={() => selected.from && onSelect(selected.from.id)}
+                  className={cx("cursor-pointer rounded-sm text-ink underline underline-offset-2", focusRing)}
+                >
+                  version {selected.from.version}
+                </button>
+              </>
+            )}
+          </p>
+          <p role="status" className="flex items-center gap-2">
+            {changing && (
+              <>
+                <LoaderCircle aria-hidden className="size-4 animate-spin text-teal-strong motion-reduce:animate-none" />
+                Making the new version
+              </>
+            )}
+          </p>
+        </div>
+      )}
+
       {selected && resizeOpen && (
         <div className="flex flex-col gap-2">
           <ChoiceGroup
@@ -92,7 +128,7 @@ export function PreviewPanel({
       {done.length > 0 && (
         <VariationStrip
           name="preview-variation"
-          label="Choose a variation to preview"
+          label="Choose a version to preview"
           variations={done}
           selectedId={selected?.id ?? null}
           onSelect={onSelect}
@@ -102,7 +138,7 @@ export function PreviewPanel({
 
       {/* Wraps when the three don't fit (phones, tablets); each grows to fill its row. */}
       <div className="flex flex-wrap gap-3 *:flex-1">
-        <Button variant="secondary" icon={Pencil} disabled title="Editing isn't built yet">
+        <Button variant="secondary" icon={Pencil} disabled={!selected || !canEdit} onClick={onEdit}>
           Edit
         </Button>
         <Button

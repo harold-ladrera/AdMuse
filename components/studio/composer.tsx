@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, SendHorizontal } from "lucide-react";
+import type { Ref } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 
@@ -11,6 +12,7 @@ type ComposerProps = {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
+  maxLength?: number;
   /** Shows "12 / 500" under the field. */
   showCount?: boolean;
   /** Send and Enter. Without it the composer only takes text. */
@@ -20,6 +22,7 @@ type ComposerProps = {
   onAttach?: () => void;
   /** Locks everything while a message is being saved. */
   disabled?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
 };
 
 /** The message box: attach, text, send. */
@@ -33,6 +36,8 @@ export function Composer({
   canSend = false,
   onAttach,
   disabled = false,
+  maxLength = PROMPT_MAX,
+  inputRef,
 }: ComposerProps) {
   const sendable = Boolean(onSend) && canSend && !disabled;
   return (
@@ -48,7 +53,8 @@ export function Composer({
         appearance="strong"
         placeholder={placeholder}
         value={value}
-        maxLength={PROMPT_MAX}
+        ref={inputRef}
+        maxLength={maxLength}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         leading={<IconButton icon={Plus} label="Attach a photo" appearance="bare" size="sm" className="-ml-2" disabled={!onAttach || disabled} onClick={onAttach} />}
@@ -56,7 +62,7 @@ export function Composer({
       />
       {showCount && (
         <p className="px-5 text-right font-mono text-caption text-ink-muted">
-          {value.length} / {PROMPT_MAX}
+          {value.length} / {maxLength}
         </p>
       )}
     </form>

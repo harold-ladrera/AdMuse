@@ -192,6 +192,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
           job
             .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
             .select("id", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
+            .include("source", (asset) => asset.select("generationId"))
             .include("results", (asset) => asset.select("id", "publicId", "width", "height", "format")),
         ),
     )
@@ -216,6 +217,8 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
       variations: toVariations(message.generations, { refundedIds, versions }),
+      // A product photo has no Generation, so this is null for new ads.
+      changesAdId: message.generations[0]?.source?.generationId ?? null,
     })),
   };
 }

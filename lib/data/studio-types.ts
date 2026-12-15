@@ -39,6 +39,8 @@ export type Message = {
   /** The product photo sent with this message. */
   photo: ImageRef | null;
   variations: Variation[];
+  /** The ad this reply changes. Null when it makes new ads, or nothing. */
+  changesAdId: string | null;
 };
 
 export type ChatSummary = {

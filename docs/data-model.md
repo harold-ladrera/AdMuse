@@ -109,7 +109,7 @@ Email, name and plan (Clerk), plan limits (`lib/plans.ts`), image files (Cloudin
 - Created with its first message, so there are no empty chats.
 - The title starts as the first prompt cut to about 60 characters. The user can rename it.
 - `updatedAt` changes when a message is sent, not on a rename. The list is newest first.
-- `selectedAssetId` is a generated ad from the same chat. The first finished ad fills it when empty; after that only the user changes it.
+- `selectedAssetId` is a generated ad from the same chat. The first finished ad fills it when empty. After that the user changes it by picking an ad or by editing one, and a finished edit takes over from its source, unless the user picked another ad while it ran.
 - A chat with `deletedAt` behaves exactly like one that doesn't exist.
 
 ## Message

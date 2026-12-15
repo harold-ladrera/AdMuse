@@ -18,8 +18,8 @@ type VariationStripProps = {
   className?: string;
 };
 
-/** One tile keeps the size it has in a row of three. */
-const columns: Record<number, string> = { 1: "grid-cols-3", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
+/** One tile alone stays small, but leaves room for the failed state's text where that can show. */
+const columns: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
 
 /**
  * Variations in a row of square tiles. Done ones are radios (arrow keys move
@@ -29,7 +29,7 @@ export function VariationStrip({ name, label, variations, selectedId, onSelect, 
   return (
     <fieldset aria-live="polite" className={cx("min-w-0", className)}>
       <legend className="sr-only">{label}</legend>
-      <div className={cx("grid gap-3 sm:gap-4", columns[Math.min(variations.length, 4)])}>
+      <div className={cx("grid gap-3 sm:gap-4", columns[Math.min(variations.length, 4)] ?? (onRetry ? "grid-cols-2" : "grid-cols-3"))}>
         {variations.map((variation, index) =>
           variation.status === "succeeded" ? (
             <label
@@ -46,7 +46,7 @@ export function VariationStrip({ name, label, variations, selectedId, onSelect, 
               />
               <MediaFrame
                 src={variation.image.thumbSrc}
-                alt={`Variation ${index + 1}. ${variation.image.alt}`}
+                alt={`Version ${variation.version}. ${variation.image.alt}`}
                 sizes={sizes}
                 selected={selectedId === variation.id}
                 className="aspect-square w-full"

@@ -2,13 +2,16 @@
 
 import { Zap } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { retryVariation, sendPrompt, type ActionResult } from "@/app/studio/actions";
+import { flushSync } from "react-dom";
+import { editAd, retryVariation, selectAd, sendPrompt, type ActionResult } from "@/app/studio/actions";
+import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { MediaFrame } from "@/components/ui/media-frame";
 import { Tag } from "@/components/ui/tag";
+import { EDITS, type EditAction } from "@/lib/actions/edits";
 import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
 import { ChatToolbar } from "./chat-toolbar";
-import { Composer } from "./composer";
+import { Composer, PROMPT_MAX } from "./composer";
 import { Message } from "./message";
 import { PhoneBar, type PhoneView } from "./phone-bar";
 import { PreviewPanel, type PreviewState, type Ratio } from "./preview-panel";
@@ -18,6 +21,12 @@ import { VariationStrip } from "./variation-strip";
 
 export type WorkspaceChat = Omit<ChatDetail, "messages"> & {
   messages: Array<MessageData & { timeLabel: string }>;
+};
+
+const EDIT_PLACEHOLDERS: Record<EditAction, string> = {
+  edit: "What should change?",
+  background: "Describe the new background…",
+  remove: "What should we remove?",
 };
 
 /** What the preview shows when nothing is done, from the latest variations. */
@@ -40,13 +49,25 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
   const latest = latestMessage?.variations ?? [];
   const generating = allVariations.some(isLive);
 
+  // The ad the latest reply changes. It stays in the preview until its new version is done.
+  const changesAdId = latestMessage?.changesAdId ?? null;
+
   // Null while new ads are on their way: the preview waits for the first one.
-  const [selectedId, setSelectedId] = useState(latest.some(isLive) ? null : (chat.selectedVariationId ?? firstDone));
+  const [selectedId, setSelectedId] = useState(
+    latest.some(isLive) && !changesAdId ? null : (chat.selectedVariationId ?? firstDone),
+  );
   const [followedId, setFollowedId] = useState(latestMessage?.id);
   const latestDone = latest.find((v) => v.status === "succeeded")?.id ?? null;
+  // The last finished ad we saw, so a new version is shown once and going back to its source works.
+  const [seenDone, setSeenDone] = useState(latestDone);
+  if (latestDone !== seenDone) {
+    setSeenDone(latestDone);
+    // The server makes the same choice when it saves the version.
+    if (latestDone !== null && changesAdId !== null && selectedId === changesAdId) setSelectedId(latestDone);
+  }
   if (latestMessage && latestMessage.id !== followedId) {
     setFollowedId(latestMessage.id);
-    setSelectedId(null);
+    if (!changesAdId) setSelectedId(null);
   } else if (selectedId === null && latestDone !== null) {
     setSelectedId(latestDone);
   }
@@ -54,6 +75,13 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
   const [resizeOpen, setResizeOpen] = useState(false);
   const [view, setView] = useState<PhoneView>("chat");
   const [draft, setDraft] = useState("");
+  const [pill, setPill] = useState<EditAction | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const selected = allVariations.find((v) => v.id === selectedId && v.status === "succeeded");
+  const source = selected?.status === "succeeded" ? selected : null;
+  // Without an ad to change there is only Generate.
+  const mode = source ? pill : null;
+  const promptMax = mode ? EDITS[mode].promptMax : PROMPT_MAX;
   const [actionError, setActionError] = useState<string | null>(null);
   const [sending, startSending] = useTransition();
   const [retrying, startRetrying] = useTransition();
@@ -71,24 +99,39 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
     }
   }
 
-  const canSend = draft.trim().length > 0 && !generating;
+  const canSend = draft.trim().length > 0 && draft.length <= promptMax && !generating;
 
   function send() {
     if (!canSend || sending) return;
     setActionError(null);
     const id = (requestId.current ??= crypto.randomUUID());
+    const request = { chatId: chat.id, requestId: id, prompt: draft };
+    const submit = () => (mode && source ? editAd({ ...request, action: mode, adId: source.id }) : sendPrompt(request));
     startSending(async () => {
-      if (!(await run(() => sendPrompt({ chatId: chat.id, requestId: id, prompt: draft })))) return;
+      if (!(await run(submit))) return;
       requestId.current = null;
       setDraft("");
+      setPill(null);
     });
+  }
+
+  /** Turns a pill on and goes to the message box, or turns it off. */
+  function changeMode(next: EditAction | null) {
+    requestId.current = null;
+    setActionError(null);
+    // Shown first, because a hidden field can't take the focus on phones.
+    flushSync(() => {
+      setPill(next);
+      setView("chat");
+    });
+    if (next) inputRef.current?.focus();
   }
 
   function retry(ids: string[]) {
     if (retrying) return;
     setActionError(null);
     // The preview follows a new attempt of the latest ads.
-    if (latest.some((v) => ids.includes(v.id))) setSelectedId(null);
+    if (!changesAdId && latest.some((v) => ids.includes(v.id))) setSelectedId(null);
     startRetrying(async () => {
       for (const generationId of ids) await run(() => retryVariation({ generationId }));
     });
@@ -106,8 +149,17 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
     shownCount.current = messages.length;
   }, [chat.id, messages.length]);
 
-  function select(id: string) {
+  /** Shows an ad at once and saves it as the chat's chosen one. */
+  function choose(id: string) {
+    if (id === selectedId) return;
+    requestId.current = null;
     setSelectedId(id);
+    setActionError(null);
+    void run(() => selectAd({ chatId: chat.id, adId: id }));
+  }
+
+  function select(id: string) {
+    choose(id);
     setView("preview");
   }
 
@@ -148,10 +200,23 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                 </Message>
               ))}
             </ol>
-            <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-surface px-2 pb-2 md:static md:pb-0">
+            <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-surface px-2 pt-3 pb-2 md:static md:py-0">
+              {mode && source && (
+                <div className="flex items-center gap-3">
+                  <MediaFrame src={source.image.thumbSrc} alt="" sizes="40px" radius="md" className="size-10 shrink-0" />
+                  <p className="min-w-0 flex-1 text-body text-ink">Editing version {source.version}</p>
+                  <Button variant="secondary" size="sm" onClick={() => changeMode(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
               <Composer
                 label="Message"
-                placeholder="Describe your next ad…"
+                placeholder={mode ? EDIT_PLACEHOLDERS[mode] : "Describe your next ad…"}
+                inputRef={inputRef}
+                maxLength={promptMax}
+                // Near the limit, and over it when a long draft meets a pill with a shorter one.
+                showCount={draft.length > promptMax - 50}
                 value={draft}
                 onChange={(text) => {
                   setDraft(text);
@@ -165,6 +230,9 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                 onGenerate={send}
                 canGenerate={canSend}
                 generating={sending}
+                mode={mode}
+                onModeChange={changeMode}
+                canEdit={source !== null && !generating && !sending}
                 canResize={firstDone !== null}
                 onResize={() => {
                   setResizeOpen(true);
@@ -177,7 +245,11 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                 </p>
               ) : (
                 <p className="text-caption text-ink-muted">
-                  {generating ? "You can send again when these ads are done." : "Makes 2 new ads from your product photo."}
+                  {generating
+                    ? "You can send again when this is done."
+                    : mode && source
+                      ? `Makes 1 new version. Version ${source.version} stays as it is.`
+                      : "Makes 2 new ads from your product photo."}
                 </p>
               )}
             </div>
@@ -191,7 +263,7 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
           <PreviewPanel
             variations={allVariations}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={choose}
             ratio={ratio}
             onRatioChange={setRatio}
             resizeOpen={resizeOpen}
@@ -199,6 +271,9 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
             state={previewState(latest)}
             onRetry={() => retry(latest.filter((v) => v.status === "failed").map((v) => v.id))}
             retrying={retrying}
+            onEdit={() => changeMode("edit")}
+            canEdit={!generating && !sending}
+            changing={changesAdId !== null && latest.some(isLive)}
           />
         </StudioPanel>
       </div>

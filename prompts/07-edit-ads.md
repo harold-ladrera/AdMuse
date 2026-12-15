@@ -1,6 +1,6 @@
 # 07 · Edit ads
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -105,10 +105,10 @@ Source ads come from `public/studio-samples` uploads or existing dev ads, never 
 - [x] 2. `lib/actions/`, the edit prompt, and `lib/jobs/run.ts` choosing the call by action. (check: `check:jobs` still passes)
 - [x] 3. `queueEdit`, `selectAd`, `completeJob` with parent and headline, `claimJob` with action and size. (check: the new `check:jobs` cases pass)
 - [x] 4. The actions `editAd` and `selectAd`. (check: `npm run check:auth` counts 6 actions and 1 route)
-- [ ] 5. Version number and parent in `studio.ts`, the types and the polling schema. (check: a chat with a branch reads back the right parents)
-- [ ] 6. The studio: pills, message box, preview line, saved choice. (check: browser at 1440 and 390 px, with no images made)
-- [ ] 7. End to end in the browser: one Background, one Remove, then go back to version 1 and make one real Edit from it. (check: the tree has two branches, and a reload opens on the right version)
-- [ ] 8. Verification, then close out.
+- [x] 5. Version number and parent in `studio.ts`, the types and the polling schema. (check: a chat with a branch reads back the right parents)
+- [x] 6. The studio: pills, message box, preview line, saved choice. (check: browser at 1440 and 390 px, with no images made)
+- [x] 7. End to end in the browser: one Background, one Remove, then go back to version 1 and make one real Edit from it. (check: the tree has two branches, and a reload opens on the right version)
+- [x] 8. Verification, then close out.
 
 ## Files
 
@@ -150,8 +150,27 @@ Source ads come from `public/studio-samples` uploads or existing dev ads, never 
 
 ## Result
 
-Filled at close-out.
+Shipped as planned: Edit, Background and Remove change the ad in the preview, each making one private version linked to its source, and any version can be picked, saved and edited again.
+
+How the build differed from the plan, and why:
+
+- Cloudinary doesn't report a missing object. Remove gives the same picture back with no error, so a Remove job compares the pixels of both images and fails as `not_found` when they are equal.
+- Remove sends `multiple_true`, because without it "the flowers" lost only one flower.
+- The cleaned text isn't URL encoded. The SDK sends it as a form field, and no character with a meaning is left in it.
+- Cloudinary repeats our signed URL in its errors, so it is cut out before logging.
+- Edit sizes are rounded to steps of 16 as a precaution. Our own ads already fit.
+- Messages carry `changesAdId`, so the preview can keep the source on screen while its new version is made.
+
+Verified: `check:jobs` (37 checks), `check:effects`, `check:uploads` (20 checks), `check:auth` (7 entry points), lint, typecheck and build. In the browser as the Clerk test user, with every send double clicked: Background took 19 s, Remove 13 s and Edit 35 s, and the tree was 3 from 1, 4 from 3 and 5 from 1. A reload opened version 5. Recovery finished a stored effect with the right parent, and an unchanged one failed as `not_found`. Every file was `authenticated` at 1024 × 1280 with no public copy, and `used` stayed 0. Test data was removed.
+
+Spent: 1 real Edit (6 Image Generation credits, 4 of 50 left), 2 backgrounds and 4 removals (about 0.7 account credits).
+
+Not verified: a prompt that Cloudinary's content check refuses, a 420 answer, an effect that outlasts 75 s, and Edit on an ad that already has edits.
+
+Seen: where a flower overlapped the bottle, Background kept a small notch in the bottle's edge. The effect is in beta and finds the product by itself.
+
+One prompt that would have produced this in one pass: "Build plan 07, send multiple_true with Remove, and compare pixels to notice when nothing was removed."
 
 ## What we learned
 
-Filled at close-out.
+If nothing is ever changed in place, undo needs no code: a version is a row that points at its parent, and going back is choosing another row. And a service that answers "done" may have done nothing, so check the result, not only the answer.
