@@ -1,4 +1,5 @@
-import { Clock, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Clock, LoaderCircle, RotateCcw, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import type { Variation } from "@/lib/data/studio-types";
 
@@ -19,25 +20,49 @@ type VariationTileProps = {
   variation: PendingOrFailed;
   /** 1-based, for the accessible name: "Variation 2, generating". */
   number: number;
-  className?: string;
+  /** Shows Try again on a failed tile. */
+  onRetry?: (id: string) => void;
+  retrying?: boolean;
 };
 
-/** A variation that isn't done: waiting, generating or failed. It can't be chosen. */
-export function VariationTile({ variation, number, className }: VariationTileProps) {
+/**
+ * A variation that isn't done: waiting, generating or failed. It can't be
+ * chosen. It is at least square, and grows when a failure needs more room.
+ */
+export function VariationTile({ variation, number, onRetry, retrying = false }: VariationTileProps) {
   const look = looks[variation.status];
   const Icon = look.icon;
-  const refunded = variation.status === "failed" && variation.refunded;
 
   return (
     <div
-      role="img"
-      aria-label={`Variation ${number}, ${look.label.toLowerCase()}${refunded ? ", credit refunded" : ""}`}
-      title={variation.status === "failed" ? variation.reason : undefined}
-      className={cx("flex flex-col items-center justify-center gap-2 rounded-lg p-2 text-center", look.box, className)}
+      role="group"
+      aria-label={`Variation ${number}, ${look.label.toLowerCase()}`}
+      className={cx(
+        "flex min-h-full w-full flex-col items-center justify-center gap-2 rounded-lg p-3 text-center",
+        variation.status !== "failed" && "aspect-square",
+        look.box,
+      )}
     >
-      <Icon aria-hidden strokeWidth={1.75} className={cx("size-6", look.iconClass)} />
+      <Icon aria-hidden strokeWidth={1.75} className={cx("size-6 shrink-0", look.iconClass)} />
       <span className="font-mono text-caption uppercase text-ink">{look.label}</span>
-      {refunded && <span className="text-caption text-ink-muted">Credit refunded</span>}
+      {variation.status === "failed" && (
+        <>
+          <span className="text-caption text-ink-muted">{variation.reason}</span>
+          {variation.refunded && <span className="text-caption text-ink-muted">Credit refunded</span>}
+          {onRetry && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={RotateCcw}
+              loading={retrying}
+              aria-label={`Try again, variation ${number}`}
+              onClick={() => onRetry(variation.id)}
+            >
+              Try again
+            </Button>
+          )}
+        </>
+      )}
     </div>
   );
 }

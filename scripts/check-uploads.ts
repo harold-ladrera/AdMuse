@@ -148,6 +148,7 @@ const FETCHED = `https://res.cloudinary.com/demo/image/upload/sample.jpg?check=$
 async function cleanUp() {
   for (const id of [userA, userB]) {
     await db.orm.public.Chat.where({ userId: id }).deleteAll();
+    await db.orm.public.UsagePeriod.where({ userId: id }).deleteAll();
     await db.orm.public.User.where({ id }).deleteAll();
     await sdk.api.delete_resources_by_prefix(`users/${id}/`, { resource_type: "image", type: "authenticated", invalidate: true });
     await sdk.api.delete_folder(`users/${id}`).catch((error: unknown) => {

@@ -10,20 +10,26 @@ type VariationStripProps = {
   variations: Variation[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Shows Try again on failed tiles. */
+  onRetry?: (id: string) => void;
+  retrying?: boolean;
   /** next/image sizes for each tile. */
   sizes: string;
   className?: string;
 };
 
+/** One tile keeps the size it has in a row of three. */
+const columns: Record<number, string> = { 1: "grid-cols-3", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
+
 /**
  * Variations in a row of square tiles. Done ones are radios (arrow keys move
  * the choice); the rest show their state. Announces state changes politely.
  */
-export function VariationStrip({ name, label, variations, selectedId, onSelect, sizes, className }: VariationStripProps) {
+export function VariationStrip({ name, label, variations, selectedId, onSelect, onRetry, retrying, sizes, className }: VariationStripProps) {
   return (
     <fieldset aria-live="polite" className={cx("min-w-0", className)}>
       <legend className="sr-only">{label}</legend>
-      <div className={cx("grid gap-3 sm:gap-4", variations.length >= 4 ? "grid-cols-4" : "grid-cols-3")}>
+      <div className={cx("grid gap-3 sm:gap-4", columns[Math.min(variations.length, 4)])}>
         {variations.map((variation, index) =>
           variation.status === "succeeded" ? (
             <label
@@ -47,7 +53,7 @@ export function VariationStrip({ name, label, variations, selectedId, onSelect, 
               />
             </label>
           ) : (
-            <VariationTile key={variation.id} variation={variation} number={index + 1} className="aspect-square w-full" />
+            <VariationTile key={variation.id} variation={variation} number={index + 1} onRetry={onRetry} retrying={retrying} />
           ),
         )}
       </div>

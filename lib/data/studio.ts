@@ -28,19 +28,22 @@ function toImage(photo: PhotoRow, alt: string): ImageRef {
 
 /** The sentence for each Generation.failureCode. */
 const FAILURE_TEXT: Record<string, string> = {
-  provider_refused: "The image service refused the request.",
+  provider_refused: "The image service refused this prompt. Try different words.",
   timed_out: "It took too long, so we stopped it.",
 };
 
 type JobRow = {
   id: string;
+  retryOfId: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
   status: "queued" | "running" | "succeeded" | "failed";
   prompt: string;
   failureCode: string | null;
   results: Array<PhotoRow & { format: string }>;
 };
 
-function toVariation(job: JobRow): Variation {
+function toVariation(job: JobRow, refundedIds: Set<string>): Variation {
   switch (job.status) {
     case "queued":
     case "running":
@@ -60,10 +63,58 @@ function toVariation(job: JobRow): Variation {
         id: job.id,
         status: "failed",
         reason: FAILURE_TEXT[job.failureCode ?? ""] ?? "Something went wrong.",
-        // Failing and refunding happen in one transaction, so failed always means refunded.
-        refunded: true,
+        refunded: refundedIds.has(job.id),
       };
   }
+}
+
+/** Which failed jobs the ledger refunded. Jobs made before billing were never charged. */
+async function findRefunded(userId: string, jobs: JobRow[]): Promise<Set<string>> {
+  const failedIds = jobs.filter((job) => job.status === "failed").map((job) => job.id);
+  if (failedIds.length === 0) return new Set();
+  const refunds = await db.orm.public.CreditEntry.where({ userId, reason: "refund" })
+    .where((entry) => entry.generationId.in(failedIds))
+    .select("generationId")
+    .all();
+  return new Set(refunds.map((entry) => entry.generationId));
+}
+
+/** A message's tiles: the latest attempt of each job, in the place of the first one. */
+function toVariations(jobs: JobRow[], refundedIds: Set<string>): Variation[] {
+  const retryOf = new Map(jobs.filter((job) => job.retryOfId).map((job) => [job.retryOfId, job]));
+  return jobs
+    .filter((job) => !job.retryOfId)
+    .map((job) => {
+      let latest = job;
+      for (let next = retryOf.get(latest.id); next; next = retryOf.get(latest.id)) latest = next;
+      return toVariation(latest, refundedIds);
+    });
+}
+
+type LiveJob = { id: string; status: "queued" | "running"; since: Date };
+
+/**
+ * One reply's tiles, and its jobs that haven't ended with the time each began
+ * waiting or running. Null when the message isn't the user's.
+ */
+export async function getMessageVariations(
+  userId: string,
+  messageId: string,
+): Promise<{ variations: Variation[]; liveJobs: LiveJob[] } | null> {
+  await io();
+  const jobs = await db.orm.public.Generation.where({ messageId, userId })
+    .where((job) => job.chat.some((chat) => chat.deletedAt.isNull()))
+    .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
+    .select("id", "status", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
+    .include("results", (asset) => asset.select("publicId", "width", "height", "format"))
+    .all();
+  if (jobs.length === 0) return null;
+  const liveJobs = jobs.flatMap((job): LiveJob[] =>
+    job.status === "queued" || job.status === "running"
+      ? [{ id: job.id, status: job.status, since: job.startedAt ?? job.createdAt }]
+      : [],
+  );
+  return { variations: toVariations(jobs, await findRefunded(userId, jobs)), liveJobs };
 }
 
 /** The user's chats, newest first. */
@@ -108,7 +159,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
         .include("generations", (job) =>
           job
             .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
-            .select("id", "status", "prompt", "failureCode", "retryOfId")
+            .select("id", "status", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
             .include("results", (asset) => asset.select("id", "publicId", "width", "height", "format")),
         ),
     )
@@ -116,8 +167,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
   if (!chat) return null;
 
   const jobs = chat.messages.flatMap((message) => message.generations);
-  // "Try again" adds a job, and only the latest attempt shows.
-  const retried = new Set(jobs.map((job) => job.retryOfId));
+  const refundedIds = await findRefunded(userId, jobs);
   const selected = jobs.find((job) => job.results.some((asset) => asset.id === chat.selectedAssetId));
   const photo = chat.messages.find((message) => message.photo)?.photo;
 
@@ -133,7 +183,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
       text: message.text,
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
-      variations: message.generations.filter((job) => !retried.has(job.id)).map(toVariation),
+      variations: toVariations(message.generations, refundedIds),
     })),
   };
 }

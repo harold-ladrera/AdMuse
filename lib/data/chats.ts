@@ -7,20 +7,20 @@ import { z } from "zod";
 import { findUpload, uploadPublicId, type UploadedPhoto } from "@/lib/cloudinary/uploads";
 import { shorten } from "@/lib/format";
 import { db } from "@/prisma/db";
+import { ensureUser, queueAds } from "./generations";
 
-/** AdMuse's fixed reply until ads can be made. */
-const SAVED_REPLY = "Your photo is saved. Making ads isn't built yet.";
 const TITLE_MAX = 60;
 
 export type NewChat = { uploadId: string; prompt: string };
 
 export type StartChatResult =
-  | { ok: true; chatId: string }
+  /** jobIds: the queued ads to run. Empty when the chat was already there. */
+  | { ok: true; chatId: string; jobIds: string[] }
   /** photo: no such photo in this user's folder. unavailable: Cloudinary couldn't answer. */
   | { ok: false; reason: "photo" | "unavailable" };
 
 /**
- * Saves a new chat once Cloudinary confirms the photo is this user's. Sending
+ * Saves a new chat and queues its ads once Cloudinary confirms the photo is this user's. Sending
  * the same upload again returns the first chat, because `Asset.publicId` is unique.
  */
 export async function startChatWithPhoto(userId: string, { uploadId, prompt }: NewChat): Promise<StartChatResult> {
@@ -40,7 +40,7 @@ export async function startChatWithPhoto(userId: string, { uploadId, prompt }: N
   if (!photo) return { ok: false, reason: "photo" };
 
   try {
-    return { ok: true, chatId: await saveChat(userId, prompt, photo) };
+    return { ok: true, ...(await saveChat(userId, uploadId, prompt, photo)) };
   } catch (error) {
     // The same upload sent twice at once: the other request saved it first.
     const winner = isUniqueViolation(error) ? await findChatByPhoto(userId, publicId) : null;
@@ -56,22 +56,19 @@ async function findChatByPhoto(userId: string, publicId: string): Promise<StartC
     .include("chat", (chat) => chat.select("deletedAt"))
     .first();
   if (!asset) return null;
-  return asset.chat?.deletedAt ? { ok: false, reason: "photo" } : { ok: true, chatId: asset.chatId };
+  return asset.chat?.deletedAt ? { ok: false, reason: "photo" } : { ok: true, chatId: asset.chatId, jobIds: [] };
 }
 
-async function saveChat(userId: string, prompt: string, photo: UploadedPhoto): Promise<string> {
+async function saveChat(userId: string, uploadId: string, prompt: string, photo: UploadedPhoto) {
   const chatId = randomUUID();
-  await db.transaction(async (tx) => {
-    const { User, Chat, Asset, Message } = tx.orm.public;
-    const user = await User.upsert({ create: { id: userId }, update: { id: userId } });
-    if (user.deletedAt) throw new Error("This account is being erased, so it can't start new work.");
-
+  const jobIds = await db.transaction(async (tx) => {
+    const { Chat, Asset } = tx.orm.public;
+    await ensureUser(tx, userId);
     await Chat.create({ id: chatId, userId, title: shorten(prompt, TITLE_MAX) });
     const asset = await Asset.create({ userId, chatId, kind: "upload", ...photo });
-    await Message.create({ chatId, position: 1, role: "user", text: prompt, photoAssetId: asset.id });
-    await Message.create({ chatId, position: 2, role: "assistant", text: SAVED_REPLY });
+    return queueAds(tx, userId, { chatId, position: 1, prompt, photoAssetId: asset.id, requestKey: uploadId });
   });
-  return chatId;
+  return { chatId, jobIds };
 }
 
 /** Postgres's unique violation, as Prisma 8 reports it. */

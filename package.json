@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth.mjs",
     "check:uploads": "tsx scripts/check-uploads.ts",
+    "check:provider": "tsx scripts/check-provider.ts",
+    "check:jobs": "tsx scripts/check-jobs.ts",
+    "setup:cloudinary": "tsx scripts/setup-cloudinary.ts",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

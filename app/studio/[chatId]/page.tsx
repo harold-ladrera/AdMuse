@@ -7,6 +7,9 @@ import { requireUserId } from "@/lib/auth";
 import { getChat } from "@/lib/data/studio";
 import { formatTime } from "@/lib/format";
 
+/** Seconds. Ads are made in after(), within the action's own request. */
+export const maxDuration = 120;
+
 const chatIdSchema = z.uuid();
 
 export default function ChatPage({ params }: PageProps<"/studio/[chatId]">) {

@@ -62,8 +62,3 @@ export function Composer({
     </form>
   );
 }
-
-/** The line under the toolbar of an existing chat, which can't be continued yet. */
-export function ReadOnlyNote() {
-  return <p className="text-caption text-ink-muted">Sending and generating aren&apos;t built yet.</p>;
-}

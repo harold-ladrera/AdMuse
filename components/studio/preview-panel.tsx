@@ -32,8 +32,11 @@ type PreviewPanelProps = {
   onRatioChange: (ratio: Ratio) => void;
   resizeOpen: boolean;
   onToggleResize: () => void;
-  /** Used only when there is no done variation. */
+  /** Used only when no variation is selected. */
   state: PreviewState;
+  /** Try again for every failed ad of the latest message. */
+  onRetry?: () => void;
+  retrying?: boolean;
 };
 
 const IMAGE_SIZES = "(min-width: 1280px) 430px, (min-width: 768px) 45vw, 90vw";
@@ -47,9 +50,11 @@ export function PreviewPanel({
   resizeOpen,
   onToggleResize,
   state,
+  onRetry,
+  retrying,
 }: PreviewPanelProps) {
   const done = variations.filter((v) => v.status === "succeeded");
-  const selected = done.find((v) => v.id === selectedId) ?? done[0];
+  const selected = done.find((v) => v.id === selectedId);
 
   return (
     <div className="flex flex-col gap-6 pt-6">
@@ -65,7 +70,7 @@ export function PreviewPanel({
               className="w-full"
             />
           ) : (
-            <PreviewPlaceholder state={state} />
+            <PreviewPlaceholder state={state} onRetry={onRetry} retrying={retrying} />
           )}
         </div>
         <Barcode orientation="vertical" className="hidden h-50 w-3 shrink-0 sm:block" />
@@ -97,7 +102,7 @@ export function PreviewPanel({
 
       {/* Wraps when the three don't fit (phones, tablets); each grows to fill its row. */}
       <div className="flex flex-wrap gap-3 *:flex-1">
-        <Button variant="secondary" icon={Pencil} disabled title="Editing arrives with the database">
+        <Button variant="secondary" icon={Pencil} disabled title="Editing isn't built yet">
           Edit
         </Button>
         <Button
@@ -132,10 +137,12 @@ const placeholders: Record<PreviewState, { icon: LucideIcon; title: string; body
   empty: { icon: ImageIcon, title: "Your ad shows here", body: "Pick a variation to preview, resize and download." },
   queued: { icon: Clock, title: "Waiting to start." },
   running: { icon: LoaderCircle, title: "Generating your ad.", body: "This usually takes 20 to 40 seconds.", spin: true },
-  failed: { icon: TriangleAlert, title: "This one didn't work.", body: "Your credit was refunded." },
+  failed: { icon: TriangleAlert, title: "This one didn't work.", body: "You can try again, or send a new prompt." },
 };
 
-export function PreviewPlaceholder({ state }: { state: PreviewState }) {
+type PreviewPlaceholderProps = { state: PreviewState; onRetry?: () => void; retrying?: boolean };
+
+export function PreviewPlaceholder({ state, onRetry, retrying }: PreviewPlaceholderProps) {
   const look = placeholders[state];
   const Icon = look.icon;
   return (
@@ -157,8 +164,8 @@ export function PreviewPlaceholder({ state }: { state: PreviewState }) {
       />
       <p className="font-display text-h2 text-ink">{look.title}</p>
       {look.body && <p className="max-w-60 text-body text-ink-muted">{look.body}</p>}
-      {state === "failed" && (
-        <Button variant="secondary" size="sm" icon={RotateCcw} disabled title="Retry arrives with the database">
+      {state === "failed" && onRetry && (
+        <Button variant="secondary" size="sm" icon={RotateCcw} loading={retrying} onClick={onRetry}>
           Try again
         </Button>
       )}

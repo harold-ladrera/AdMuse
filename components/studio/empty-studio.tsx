@@ -17,8 +17,9 @@ import { usePhotoUpload } from "./use-photo-upload";
 
 const COUNTS = [
   { value: "2", label: "2" },
-  { value: "3", label: "3" },
-  { value: "4", label: "4" },
+  // Free allows 2. The billing plan turns these on for Pro.
+  { value: "3", label: "3", disabled: true },
+  { value: "4", label: "4", disabled: true },
 ];
 
 const IDEAS = [
@@ -92,7 +93,7 @@ export function EmptyStudio() {
             <div className="flex flex-col gap-2">
               <h2 className="font-display text-h2 text-ink">Start with your product.</h2>
               <p className="text-body text-ink-muted">
-                Upload a photo, describe the ad, and get 2 to 4 variations to choose from.
+                Upload a photo, describe the ad, and get 2 variations to choose from.
               </p>
             </div>
 
@@ -109,7 +110,7 @@ export function EmptyStudio() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <h3 className="font-mono text-label uppercase text-ink-muted">Variations</h3>
               <ChoiceGroup name="count" label="Variations" options={COUNTS} value={count} onChange={setCount} />
-              <p className="text-caption text-ink-muted">1 credit each</p>
+              <p className="text-caption text-ink-muted">No credits used yet</p>
             </div>
 
             <div className="flex flex-col gap-3">
@@ -142,7 +143,7 @@ export function EmptyStudio() {
                 </p>
               ) : (
                 <p className="text-caption text-ink-muted">
-                  Generate saves your chat for now. Making ads isn&apos;t built yet, so it costs nothing.
+                  Makes 2 ads from your photo. It usually takes 20 to 40 seconds.
                 </p>
               )}
             </div>

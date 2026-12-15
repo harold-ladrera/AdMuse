@@ -9,11 +9,15 @@ import { auth } from "@clerk/nextjs/server";
  * Signed out, it redirects to sign in (and back here afterwards). It reads
  * the request, so callers render per request inside their Suspense boundary.
  *
- * Route handlers need a 401 instead of a redirect: add a variant with the
- * first one.
+ * Route handlers use requireUserIdOrNull() instead.
  */
 export async function requireUserId(): Promise<string> {
   const { userId, redirectToSignIn } = await auth();
   if (!userId) return redirectToSignIn();
   return userId;
+}
+
+/** The same check for route handlers, which answer 401 when this is null instead of redirecting. */
+export async function requireUserIdOrNull(): Promise<string | null> {
+  return (await auth()).userId;
 }
