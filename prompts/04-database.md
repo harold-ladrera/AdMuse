@@ -1,6 +1,6 @@
 # 04 · Database
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -76,15 +76,15 @@ Defaults picked:
 
 ## Steps
 
-- [ ] 1. Add the packages, and commit them with the Prisma CLI and skills files already in the working tree. (check: `npm ls` shows one copy of each `@prisma/orm-*`)
-- [ ] 2. `prisma.config.ts` (keeping its `skills` section), `prisma/contract.prisma`, `prisma/db.ts`. (check: `contract emit` succeeds and typecheck passes)
-- [ ] 3. Plan the one migration, `init`, and compare its SQL with `docs/data-model.md` line by line. (check: every rule and index is there, and nothing extra)
-- [ ] 4. Apply it to the database in `.env`. (check: `migration status` and `db verify` are clean)
-- [ ] 5. Prove the rules on the real database with temporary users, then remove them. (check: every bad write refused with 23503, 23505 or 23514; chat and user erase work; 0 rows left)
-- [ ] 6. `prisma/seed.ts`. Find the user's Clerk id by listing the dev instance's users and matching locally, and ask if it isn't clear which one. (check: 5 chats, 16 jobs, `used` 13 equals the ledger; a second run adds nothing)
-- [ ] 7. `lib/plans.ts` and the new `lib/data/studio.ts`, zod in the chat page, delete the sample file. (check: typecheck; no import of `lib/data/sample`)
-- [ ] 8. Change the composer note to "Sending and generating aren't built yet." (check: on screen)
-- [ ] 9. Run everything under Verification, then close out.
+- [x] 1. Add the packages, and commit them with the Prisma CLI and skills files already in the working tree. (check: `npm ls` shows one copy of each `@prisma/orm-*`)
+- [x] 2. `prisma.config.ts` (keeping its `skills` section), `prisma/contract.prisma`, `prisma/db.ts`. (check: `contract emit` succeeds and typecheck passes)
+- [x] 3. Plan the one migration, `init`, and compare its SQL with `docs/data-model.md` line by line. (check: every rule and index is there, and nothing extra)
+- [x] 4. Apply it to the database in `.env`. (check: `migration status` and `db verify` are clean)
+- [x] 5. Prove the rules on the real database with temporary users, then remove them. (check: every bad write refused with 23503, 23505 or 23514; chat and user erase work; 0 rows left)
+- [x] 6. `prisma/seed.ts`. Find the user's Clerk id by listing the dev instance's users and matching locally, and ask if it isn't clear which one. (check: 5 chats, 16 jobs, `used` 13 equals the ledger; a second run adds nothing)
+- [x] 7. `lib/plans.ts` and the new `lib/data/studio.ts`, zod in the chat page, delete the sample file. (check: typecheck; no import of `lib/data/sample`)
+- [x] 8. Change the composer note to "Sending and generating aren't built yet." (check: on screen)
+- [x] 9. Run everything under Verification, then close out.
 
 ## Files
 
@@ -117,4 +117,21 @@ Defaults picked:
 
 ## Result
 
+Shipped as planned. The seven tables were created by one migration, `20261215T0711_init` (41 operations), and nothing in `docs/data-model.md` had to change. The user's account has the five sample chats, and the studio reads everything from Postgres.
+
+How the build differed from the plan, and why:
+
+- **`await io()` starts every read in `lib/data/studio.ts`.** Prisma makes a random id for each query, and Next.js refuses that while prerendering. It only showed as an error in `next dev`. The build passed without it.
+- **ESLint ignores** the copied skills folders, `prisma/contract.d.ts` and `migrations/snapshots/`. Their generated code failed our rules.
+- **The seed account** was chosen by the user, because no Clerk account used the email on file.
+- `SampleModeNote` is now `ReadOnlyNote`. `serverExternalPackages` wasn't needed.
+
+Verified on the real database: 38 rule-breaking writes refused with 23503, 23505 or 23514 (read as `error.sqlState`), and erasing a chat and a user left other rows alone. `used` is 13 and equals the ledger. The seed adds nothing the second time. In the browser, as the Clerk test user: an empty list and 10 credits, and the user's chat, a missing chat and a bad id all show the same page with no title leaked. With temporary samples, all five chats showed, with no horizontal scroll at 390 px, and a soft-deleted chat disappeared. With the database down, the error page shows. Those temporary rows were removed.
+
+Not verified: signing in as the user's own account. Its data was checked through the data layer only.
+
+One prompt that would have produced this in one pass: "Build plan 04 with `postgres17` capabilities, `index: false` on every relation, the descending index as an expression, and `await io()` before every Prisma read."
+
 ## What we learned
+
+Put the rules where they can't be skipped. The database refuses a bad row whichever code path writes it, and one data layer that always takes `userId` means no page can forget to check the owner. A passing build isn't proof: the prerender problem only appeared in dev mode.

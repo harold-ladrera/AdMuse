@@ -2,7 +2,11 @@
  * The studio's data reads. Every function takes the caller's userId and
  * returns only that user's rows: a chat that is missing, deleted or someone
  * else's always comes back as null.
+ *
+ * Each one starts with `await io()`, which waits for the request. Prisma makes
+ * a random id for every query, and Next.js refuses that while prerendering.
  */
+import { io } from "next/cache";
 import { PLANS } from "@/lib/plans";
 import { db } from "@/prisma/db";
 import type { ChatDetail, ChatSummary, ImageRef, Usage, Variation } from "./studio-types";
@@ -65,6 +69,7 @@ function toVariation(job: JobRow): Variation {
 
 /** The user's chats, newest first. */
 export async function listChats(userId: string): Promise<ChatSummary[]> {
+  await io();
   const chats = await db.orm.public.Chat.where({ userId })
     .where((chat) => chat.deletedAt.isNull())
     .orderBy((chat) => chat.updatedAt.desc())
@@ -92,6 +97,7 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
 
 /** One chat with its messages, or null when it isn't the user's. `chatId` must be a UUID. */
 export async function getChat(userId: string, chatId: string): Promise<ChatDetail | null> {
+  await io();
   const chat = await db.orm.public.Chat.where({ id: chatId, userId })
     .where((c) => c.deletedAt.isNull())
     .select("id", "title", "updatedAt", "selectedAssetId")
@@ -134,6 +140,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
 
 /** Generations used and left this UTC month. No row yet means none used. */
 export async function getUsage(userId: string): Promise<Usage> {
+  await io();
   const periodStart = `${new Date().toISOString().slice(0, 7)}-01`;
   const period = await db.orm.public.UsagePeriod.first({ userId, periodStart });
   const used = period?.used ?? 0;
