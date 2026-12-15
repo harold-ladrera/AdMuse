@@ -1,0 +1,186 @@
+// use prisma-8
+
+// The agreed model is docs/data-model.md. Change it only with the user, and with a migration.
+//
+// Every relation has `index: false`, because Prisma would otherwise add an index per foreign key.
+// The indexes we want are listed on each model.
+// Deleting a Chat cascades to its rows, which point at each other in a loop. Nothing else cascades.
+enum MessageRole {
+  @@type("pg/text@1")
+  user = "user"
+  assistant = "assistant"
+}
+
+enum AssetKind {
+  @@type("pg/text@1")
+  upload = "upload"
+  generated = "generated"
+}
+
+enum HeadlinePosition {
+  @@type("pg/text@1")
+  top = "top"
+  middle = "middle"
+  bottom = "bottom"
+}
+
+enum GenerationAction {
+  @@type("pg/text@1")
+  generate = "generate"
+  edit = "edit"
+  background = "background"
+  remove = "remove"
+  fill = "fill"
+}
+
+enum GenerationStatus {
+  @@type("pg/text@1")
+  queued = "queued"
+  running = "running"
+  succeeded = "succeeded"
+  failed = "failed"
+}
+
+enum CreditReason {
+  @@type("pg/text@1")
+  charge = "charge"
+  refund = "refund"
+}
+
+model User {
+  id        String        @id
+  createdAt DateTime      @default(now())
+  deletedAt DateTime?
+  chats     Chat[]
+  periods   UsagePeriod[]
+}
+
+model Chat {
+  id              Uuid         @id @onCreate(uuid(7))
+  userId          String
+  title           String
+  selectedAssetId Uuid?
+  createdAt       DateTime     @default(now())
+  // Last message, not last edit, so it has no @onUpdate.
+  updatedAt       DateTime     @default(now())
+  deletedAt       DateTime?
+  user            User         @relation(fields: [userId], references: [id], onDelete: NoAction, index: false)
+  selectedAsset   Asset?       @relation("SelectedAd", fields: [selectedAssetId, id], references: [id, chatId], onDelete: NoAction, index: false)
+  messages        Message[]
+  assets          Asset[]      @relation("ChatAssets")
+  generations     Generation[]
+
+  @@unique([id, userId])
+  // Newest first. Prisma has no sort option for index fields, so this is an expression.
+  @@index(expression: sql`"userId", "updatedAt" DESC`, where: sql`"deletedAt" IS NULL`, name: "chat_list")
+  @@index([deletedAt], where: sql`"deletedAt" IS NOT NULL`, name: "chat_deleted")
+}
+
+model Message {
+  id           Uuid         @id @onCreate(uuid(7))
+  chatId       Uuid
+  position     Int
+  role         MessageRole
+  text         String
+  photoAssetId Uuid?
+  createdAt    DateTime     @default(now())
+  chat         Chat         @relation(fields: [chatId], references: [id], onDelete: Cascade, index: false)
+  photo        Asset?       @relation("MessagePhoto", fields: [photoAssetId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+  generations  Generation[]
+
+  @@unique([chatId, position])
+  @@unique([id, chatId])
+  @@check(expression: sql`"role" <> 'user' OR char_length("text") BETWEEN 1 AND 500`, name: "message_user_text_length")
+}
+
+model Asset {
+  id                Uuid              @id @onCreate(uuid(7))
+  userId            String
+  chatId            Uuid
+  kind              AssetKind
+  generationId      Uuid?
+  parentId          Uuid?
+  publicId          String            @unique
+  cloudinaryAssetId String            @unique
+  width             Int
+  height            Int
+  format            String
+  bytes             Int
+  headline          String?
+  headlinePosition  HeadlinePosition?
+  createdAt         DateTime          @default(now())
+  chat              Chat              @relation("ChatAssets", fields: [chatId, userId], references: [id, userId], onDelete: Cascade, index: false)
+  generation        Generation?       @relation("Result", fields: [generationId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+  versions          Asset[]           @relation("Versions")
+  sourceOf          Generation[]      @relation("Source")
+  parent            Asset?            @relation("Versions", fields: [parentId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+
+  @@unique([id, chatId])
+  @@unique([generationId])
+  @@index([chatId], name: "asset_chat")
+  @@check(expression: sql`("headline" IS NULL) = ("headlinePosition" IS NULL)`, name: "asset_headline_pair")
+  @@check(expression: sql`"headline" IS NULL OR ("kind" = 'generated' AND char_length("headline") BETWEEN 1 AND 80)`, name: "asset_headline_valid")
+  @@check(expression: sql`("kind" = 'generated') = ("generationId" IS NOT NULL)`, name: "asset_generated_has_job")
+}
+
+model Generation {
+  id             Uuid             @id @onCreate(uuid(7))
+  userId         String
+  chatId         Uuid
+  messageId      Uuid
+  sourceAssetId  Uuid
+  retryOfId      Uuid?            @unique
+  action         GenerationAction
+  prompt         String
+  status         GenerationStatus
+  failureCode    String?
+  providerTaskId String?          @unique
+  idempotencyKey String
+  cost           Int
+  periodStart    Date
+  createdAt      DateTime         @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  chat           Chat             @relation(fields: [chatId, userId], references: [id, userId], onDelete: Cascade, index: false)
+  message        Message          @relation(fields: [messageId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+  source         Asset            @relation("Source", fields: [sourceAssetId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+  // At most one, because Asset.generationId is unique.
+  results        Asset[]          @relation("Result")
+  retryOf        Generation?      @relation("Retry", fields: [retryOfId, chatId], references: [id, chatId], onDelete: NoAction, index: false)
+  period         UsagePeriod      @relation(fields: [userId, periodStart], references: [userId, periodStart], onDelete: NoAction, index: false)
+
+  @@unique([id, chatId])
+  @@unique([userId, idempotencyKey])
+  @@index([messageId], name: "generation_message")
+  @@check(expression: sql`("status" = 'failed') = ("failureCode" IS NOT NULL)`, name: "generation_failure_code")
+  @@check(expression: sql`"cost" > 0`, name: "generation_cost_positive")
+  @@index([sourceAssetId], unique: true, where: sql`"action" = 'fill' AND "status" <> 'failed'`, name: "generation_one_live_fill")
+  @@index([status, createdAt], where: sql`"status" IN ('queued', 'running')`, name: "generation_queue")
+}
+
+model UsagePeriod {
+  userId      String
+  periodStart Date
+  used        Int
+  user        User   @relation(fields: [userId], references: [id], onDelete: NoAction, index: false)
+
+  @@id([userId, periodStart])
+  @@check(expression: sql`EXTRACT(DAY FROM "periodStart") = 1`, name: "usage_period_first_day")
+  @@check(expression: sql`"used" >= 0`, name: "usage_used_not_negative")
+}
+
+model CreditEntry {
+  id           Uuid         @id @onCreate(uuid(7))
+  userId       String
+  periodStart  Date
+  amount       Int
+  reason       CreditReason
+  // A plain value, not a foreign key, so it survives the job being erased.
+  generationId Uuid
+  createdAt    DateTime     @default(now())
+  period       UsagePeriod  @relation(fields: [userId, periodStart], references: [userId, periodStart], onDelete: NoAction, index: false)
+
+  @@unique([generationId, reason])
+  @@check(expression: sql`("reason" = 'charge' AND "amount" > 0) OR ("reason" = 'refund' AND "amount" < 0)`, name: "credit_entry_amount_sign")
+  @@index([userId, periodStart], name: "credit_entry_period")
+}
