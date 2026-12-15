@@ -9,15 +9,18 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import {
+  chooseAd,
   claimJob,
   completeJob,
   ensureUser,
   failJob,
   queueAds,
+  queueEdit,
   retryFailedJob,
   sendPromptToChat,
 } from "../lib/data/generations";
-import { getMessageVariations } from "../lib/data/studio";
+import type { EditAction } from "../lib/actions/edits";
+import { getChat, getMessageVariations } from "../lib/data/studio";
 import { recoverJobs } from "../lib/jobs/recover";
 import { runJobs } from "../lib/jobs/run";
 import { db } from "../prisma/db";
@@ -59,6 +62,91 @@ const jobsOf = (chatId: string) =>
   Generation.where({ chatId }).select("id", "status", "failureCode", "messageId", "retryOfId").all();
 const statusOf = async (id: string) => (await Generation.first({ id }))?.status;
 const failAll = (ids: string[]) => Promise.all(ids.map((id) => failJob(userA, id, "queued", "timed_out")));
+
+const fakeImage = (id: string) => ({
+  publicId: `generations/${id}`,
+  cloudinaryAssetId: randomUUID(),
+  width: 1024,
+  height: 1280,
+  format: "png",
+  bytes: 1,
+});
+
+/** Ends a queued job with a made up image, as a worker would. */
+async function finish(id: string) {
+  await claimJob(userA, id);
+  await completeJob(userA, id, fakeImage(id));
+}
+
+async function checkEdits() {
+  console.log("Editing");
+  const { chatId, jobIds } = await makeChat(userA);
+  for (const id of jobIds) await finish(id);
+  const [first, second] = jobIds;
+  const photoId = (await Asset.where({ chatId, kind: "upload" }).select("id").first())!.id;
+  const adOf = async (generationId: string) => (await Asset.first({ generationId }))!;
+  const chosen = async () => (await Chat.first({ id: chatId }))!.selectedAssetId;
+  const edit = (adId: string, action: EditAction = "edit", requestId: string = randomUUID(), userId = userA) =>
+    queueEdit(userId, { chatId, requestId, adId, action, prompt: "warmer light" });
+  const jobId = (result: Awaited<ReturnType<typeof queueEdit>>) => (result.ok ? result.jobIds[0] : "");
+  await Asset.where({ generationId: first }).updateAll({ headline: "Glow", headlinePosition: "top" });
+  const before = JSON.stringify(await adOf(first));
+
+  const requestId = randomUUID();
+  const twice = await Promise.all([edit(first, "remove", requestId), edit(first, "remove", requestId)]);
+  const pairs = (await Message.where({ chatId }).select("id").all()).length;
+  const jobs = (await jobsOf(chatId)).length;
+  report(twice.every((r) => r.ok) && pairs === 4 && jobs === 3, "The same edit twice at once makes one message pair and 1 job", `${pairs - 2} messages, ${jobs - 2} job`);
+  const childA = twice.map(jobId).find(Boolean)!;
+  const text = await Message.where({ chatId, position: 3 }).select("text").first();
+  report(text?.text === "Remove: warmer light", "The message says what was asked", text?.text ?? "none");
+  await finish(childA);
+  report((await chosen()) === (await adOf(childA)).id, "The new version becomes the chosen ad", "yes");
+
+  const back = await chooseAd(userA, chatId, first);
+  report(back && (await chosen()) === (await adOf(first)).id, "Going back to version 1 is saved", back);
+  const childB = jobId(await edit(first, "background"));
+  await chooseAd(userA, chatId, second);
+  await finish(childB);
+  report((await chosen()) === (await adOf(second)).id, "An edit doesn't take over from another pick", "kept");
+
+  const root = await adOf(first);
+  const children = [await adOf(childA), await adOf(childB)];
+  report(children.every((ad) => ad.parentId === root.id), "Two edits of version 1 are two branches of it", children.map((ad) => ad.parentId === root.id));
+  report(JSON.stringify(root) === before, "Version 1 hasn't changed", "same row");
+  report(children.every((ad) => ad.headline === "Glow" && ad.headlinePosition === "top"), "A new version starts with the headline", children.map((ad) => ad.headline));
+  const grandchild = jobId(await edit(childA));
+  await finish(grandchild);
+  const tiles = (await getChat(userA, chatId))!.messages.flatMap((m) => m.variations);
+  const lineage = tiles.map((v) => (v.status === "succeeded" ? `${v.version}<${v.from?.version ?? "photo"}` : v.status));
+  report(lineage.join() === "1<photo,2<photo,3<1,4<1,5<3", "The chat reads back every version and its parent", lineage);
+
+  const race = await Promise.all([edit(first), sendPromptToChat(userA, { chatId, requestId: randomUUID(), prompt: "new" })]);
+  report(race.filter((r) => r.ok).length === 1, "An edit and a new prompt at once: one wins", race.map((r) => r.ok));
+  await failAll((await jobsOf(chatId)).filter((job) => job.status === "queued").map((job) => job.id));
+
+  const failing = jobId(await edit(second, "remove"));
+  await runJobs(userA, [failing]);
+  const refused = await Generation.first({ id: failing });
+  report(refused?.status === "failed", "An effect on a missing file fails the job", refused?.failureCode ?? refused?.status ?? "none");
+  const retried = (await retryFailedJob(userA, failing))!.jobIds[0];
+  const attempt = await Generation.first({ id: retried });
+  report(attempt?.action === "remove" && attempt.sourceAssetId === refused?.sourceAssetId, "Its retry keeps the action and the source", attempt?.action ?? "none");
+  await failAll([retried]);
+
+  const other = await makeChat(userA);
+  await finish(other.jobIds[0]);
+  const bad = {
+    "another user's ad": [await edit(first, "edit", randomUUID(), userB), await chooseAd(userB, chatId, first)],
+    "an ad of another chat": [await edit(other.jobIds[0]), await chooseAd(userA, chatId, other.jobIds[0])],
+    "a product photo": [await edit(photoId), await chooseAd(userA, chatId, photoId)],
+    "a failed ad": [await edit(failing), await chooseAd(userA, chatId, failing)],
+    "a made up ad": [await edit(randomUUID()), await chooseAd(userA, chatId, randomUUID())],
+  };
+  for (const [what, answer] of Object.entries(bad)) {
+    report(JSON.stringify(answer) === '[{"ok":false,"reason":"missing"},false]', `Can't edit or choose ${what}`, answer);
+  }
+}
 
 async function check() {
   console.log("Sending");
@@ -134,6 +222,8 @@ async function check() {
     await sendPromptToChat(userA, { chatId: b.chatId, requestId: randomUUID(), prompt: "x" }),
   ];
   report(gone[0] === null && gone[1] === null && JSON.stringify(gone[2]) === JSON.stringify(stolen[0]), "A deleted chat looks like a missing one", gone);
+
+  await checkEdits();
 
   const used = await UsagePeriod.where({ userId: userA }).select("used").all();
   const entries = await CreditEntry.where({ userId: userA }).select("id").all();

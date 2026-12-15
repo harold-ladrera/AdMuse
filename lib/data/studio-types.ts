@@ -17,7 +17,16 @@ export type ImageRef = {
 /** One generated image. Status moves queued, running, then succeeded or failed. */
 export type Variation =
   | { id: string; status: "queued" | "running" }
-  | { id: string; status: "succeeded"; image: ImageRef; downloadSrc: string }
+  | {
+      id: string;
+      status: "succeeded";
+      image: ImageRef;
+      downloadSrc: string;
+      /** Counts the chat's finished ads, oldest first. */
+      version: number;
+      /** The ad it was changed from. Null for an ad made from the product photo. */
+      from: { id: string; version: number } | null;
+    }
   | { id: string; status: "failed"; reason: string; refunded: boolean };
 
 export type VariationStatus = Variation["status"];

@@ -7,6 +7,7 @@
  * the retry, and the refund to failJob(), inside these same transactions.
  */
 import { randomUUID } from "node:crypto";
+import { EDITS, type EditAction } from "@/lib/actions/edits";
 import type { ResultImage } from "@/lib/cloudinary/generations";
 import { db } from "@/prisma/db";
 
@@ -46,16 +47,39 @@ type AdRequest = {
   requestKey: string;
 };
 
+/** Adds a message pair whose reply makes new ads from a photo. Returns the job ids. */
+export function queueAds(tx: Tx, userId: string, { withPhoto, ...request }: AdRequest): Promise<string[]> {
+  return queueJobs(tx, userId, {
+    ...request,
+    action: "generate",
+    text: request.prompt,
+    photoAssetId: withPhoto ? request.sourceAssetId : null,
+    reply: REPLY,
+    count: VARIATIONS,
+    cost: 1,
+  });
+}
+
+type JobRequest = Omit<AdRequest, "withPhoto"> & {
+  action: "generate" | EditAction;
+  /** What the user's message says. `prompt` is only their own words. */
+  text: string;
+  photoAssetId: string | null;
+  reply: string;
+  count: number;
+  cost: number;
+};
+
 /** Adds the user's message, AdMuse's reply and the reply's queued jobs. Returns the job ids. */
-export async function queueAds(tx: Tx, userId: string, request: AdRequest): Promise<string[]> {
-  const { chatId, position, prompt, sourceAssetId, withPhoto, requestKey } = request;
+async function queueJobs(tx: Tx, userId: string, request: JobRequest): Promise<string[]> {
+  const { chatId, position, action, prompt, sourceAssetId, requestKey, count, cost } = request;
   const { Message, Generation } = tx.orm.public;
   const periodStart = await ensurePeriod(tx, userId);
-  await Message.create({ chatId, position, role: "user", text: prompt, photoAssetId: withPhoto ? sourceAssetId : null });
-  const reply = await Message.create({ chatId, position: position + 1, role: "assistant", text: REPLY });
+  await Message.create({ chatId, position, role: "user", text: request.text, photoAssetId: request.photoAssetId });
+  const reply = await Message.create({ chatId, position: position + 1, role: "assistant", text: request.reply });
 
   const jobIds: string[] = [];
-  for (let variation = 1; variation <= VARIATIONS; variation++) {
+  for (let variation = 1; variation <= count; variation++) {
     const id = randomUUID();
     await Generation.create({
       id,
@@ -63,11 +87,11 @@ export async function queueAds(tx: Tx, userId: string, request: AdRequest): Prom
       chatId,
       messageId: reply.id,
       sourceAssetId,
-      action: "generate",
+      action,
       prompt,
       status: "queued",
       idempotencyKey: `${requestKey}:${variation}`,
-      cost: 1,
+      cost,
       periodStart,
       // One millisecond apart, so the tiles keep their order.
       createdAt: new Date(Date.now() + variation),
@@ -79,8 +103,40 @@ export async function queueAds(tx: Tx, userId: string, request: AdRequest): Prom
 
 export type SendResult =
   | { ok: true; jobIds: string[] }
-  /** missing: no such chat for this user. busy: its last ads aren't done. */
+  /** missing: no such chat, or no such ad in it, for this user. busy: its last ads aren't done. */
   | { ok: false; reason: "missing" | "busy" };
+
+/**
+ * Locks a chat for one send, until the transaction ends, so two sends can't take
+ * the same position or both find it idle. Gives the next position, or the answer
+ * when the send can't go on or is a repeat.
+ */
+async function openForSend(
+  tx: Tx,
+  userId: string,
+  { chatId, requestId }: { chatId: string; requestId: string },
+): Promise<{ position: number } | { answer: SendResult }> {
+  const { Chat, Message, Generation } = tx.orm.public;
+  const chat = await Chat.where({ id: chatId, userId })
+    .where((c) => c.deletedAt.isNull())
+    .select("id")
+    .forUpdate()
+    .first();
+  if (!chat) return { answer: { ok: false, reason: "missing" } };
+
+  const repeat = await Generation.where({ userId, chatId, idempotencyKey: `${requestId}:1` }).select("id").first();
+  if (repeat) return { answer: { ok: true, jobIds: [] } };
+
+  const live = await Generation.where({ userId, chatId })
+    .where((job) => job.status.in(["queued", "running"]))
+    .select("id")
+    .first();
+  if (live) return { answer: { ok: false, reason: "busy" } };
+
+  const last = await Message.where({ chatId }).orderBy((m) => m.position.desc()).select("position").first();
+  if (!last) throw new Error(`Chat ${chatId} has no messages.`);
+  return { position: last.position + 1 };
+}
 
 /** Saves a prompt in an existing chat and queues its ads. The same requestId again changes nothing. */
 export async function sendPromptToChat(
@@ -88,43 +144,80 @@ export async function sendPromptToChat(
   { chatId, requestId, prompt }: { chatId: string; requestId: string; prompt: string },
 ): Promise<SendResult> {
   return db.transaction(async (tx): Promise<SendResult> => {
-    const { Chat, Message, Generation } = tx.orm.public;
-    // Locks the chat until the end, so two sends can't take the same position or both find it idle.
-    const chat = await Chat.where({ id: chatId, userId })
-      .where((c) => c.deletedAt.isNull())
-      .select("id")
-      .forUpdate()
-      .first();
-    if (!chat) return { ok: false, reason: "missing" };
+    const { Chat, Message } = tx.orm.public;
+    const opened = await openForSend(tx, userId, { chatId, requestId });
+    if ("answer" in opened) return opened.answer;
 
-    const repeat = await Generation.where({ userId, chatId, idempotencyKey: `${requestId}:1` }).select("id").first();
-    if (repeat) return { ok: true, jobIds: [] };
-
-    const live = await Generation.where({ userId, chatId })
-      .where((job) => job.status.in(["queued", "running"]))
-      .select("id")
-      .first();
-    if (live) return { ok: false, reason: "busy" };
-
-    const last = await Message.where({ chatId }).orderBy((m) => m.position.desc()).select("position").first();
     const photo = await Message.where({ chatId })
       .where((m) => m.photoAssetId.isNotNull())
       .orderBy((m) => m.position.desc())
       .select("photoAssetId")
       .first();
-    if (!last || !photo?.photoAssetId) throw new Error(`Chat ${chatId} has no photo to work from.`);
+    if (!photo?.photoAssetId) throw new Error(`Chat ${chatId} has no photo to work from.`);
 
     await ensureUser(tx, userId);
     await Chat.where({ id: chatId, userId }).updateAll({ updatedAt: new Date() });
     const jobIds = await queueAds(tx, userId, {
       chatId,
-      position: last.position + 1,
+      position: opened.position,
       prompt,
       sourceAssetId: photo.photoAssetId,
       withPhoto: false,
       requestKey: requestId,
     });
     return { ok: true, jobIds };
+  });
+}
+
+/** The image of a finished ad, named by its job, when it is this user's and in this chat. */
+async function findAd(tx: Tx, userId: string, chatId: string, generationId: string): Promise<{ id: string } | null> {
+  return tx.orm.public.Asset.where({ userId, chatId, generationId, kind: "generated" }).select("id").first();
+}
+
+/**
+ * Queues one new version of a finished ad, which also becomes the chat's chosen
+ * ad. `adId` is the ad's Generation id. The same requestId again changes nothing.
+ */
+export async function queueEdit(
+  userId: string,
+  request: { chatId: string; requestId: string; adId: string; action: EditAction; prompt: string },
+): Promise<SendResult> {
+  const { chatId, requestId, adId, action, prompt } = request;
+  return db.transaction(async (tx): Promise<SendResult> => {
+    const opened = await openForSend(tx, userId, { chatId, requestId });
+    if ("answer" in opened) return opened.answer;
+    const source = await findAd(tx, userId, chatId, adId);
+    if (!source) return { ok: false, reason: "missing" };
+
+    await ensureUser(tx, userId);
+    await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({ updatedAt: new Date(), selectedAssetId: source.id });
+    const rules = EDITS[action];
+    const jobIds = await queueJobs(tx, userId, {
+      chatId,
+      position: opened.position,
+      action,
+      prompt,
+      text: rules.message(prompt),
+      photoAssetId: null,
+      reply: rules.reply,
+      sourceAssetId: source.id,
+      requestKey: requestId,
+      count: 1,
+      cost: rules.cost,
+    });
+    return { ok: true, jobIds };
+  });
+}
+
+/** Makes a finished ad the chat's chosen one. False when there is no such ad for this user in this chat. */
+export async function chooseAd(userId: string, chatId: string, adId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const ad = await findAd(tx, userId, chatId, adId);
+    if (!ad) return false;
+    const chosen = await tx.orm.public.Chat.where({ id: chatId, userId })
+      .where((c) => c.deletedAt.isNull())
+      .updateAndCount({ selectedAssetId: ad.id });
+    return chosen > 0;
   });
 }
 
@@ -171,7 +264,12 @@ function variationNumber(idempotencyKey: string): number {
   return Number(/:(\d+)$/.exec(idempotencyKey)?.[1] ?? 1);
 }
 
-export type ClaimedJob = { prompt: string; variation: number; sourceCloudinaryAssetId: string };
+export type ClaimedJob = {
+  action: "generate" | EditAction | "fill";
+  prompt: string;
+  variation: number;
+  source: { publicId: string; cloudinaryAssetId: string; width: number; height: number; format: string };
+};
 
 /** Queued to running. Null when another worker has the job or it already ended. */
 export async function claimJob(userId: string, id: string): Promise<ClaimedJob | null> {
@@ -181,22 +279,36 @@ export async function claimJob(userId: string, id: string): Promise<ClaimedJob |
   });
   if (claimed === 0) return null;
   const job = await db.orm.public.Generation.where({ id, userId })
-    .select("prompt", "idempotencyKey")
-    .include("source", (source) => source.select("cloudinaryAssetId"))
+    .select("action", "prompt", "idempotencyKey")
+    .include("source", (source) => source.select("publicId", "cloudinaryAssetId", "width", "height", "format"))
     .first();
   if (!job?.source) throw new Error(`Generation ${id} has no source image.`);
   return {
+    action: job.action,
     prompt: job.prompt,
     variation: variationNumber(job.idempotencyKey),
-    sourceCloudinaryAssetId: job.source.cloudinaryAssetId,
+    source: job.source,
   };
+}
+
+/** The public id of the ad a Remove job works on. Null for other jobs. */
+export async function findRemoveSource(userId: string, id: string): Promise<string | null> {
+  const job = await db.orm.public.Generation.where({ id, userId, action: "remove" })
+    .select("id")
+    .include("source", (source) => source.select("publicId"))
+    .first();
+  return job?.source?.publicId ?? null;
 }
 
 export async function saveTaskId(userId: string, id: string, providerTaskId: string): Promise<void> {
   await db.orm.public.Generation.where({ id, userId, status: "running" }).updateAndCount({ providerTaskId });
 }
 
-/** Running to succeeded, with its image. False when the job had already ended. */
+/**
+ * Running to succeeded, with its image. A changed ad is a new version: it points
+ * at the ad it came from and starts with that ad's headline. False when the job
+ * had already ended.
+ */
 export async function completeJob(userId: string, id: string, image: ResultImage): Promise<boolean> {
   return db.transaction(async (tx) => {
     const { Generation, Asset, Chat } = tx.orm.public;
@@ -205,10 +317,27 @@ export async function completeJob(userId: string, id: string, image: ResultImage
       finishedAt: new Date(),
     });
     if (done === 0) return false;
-    const job = await Generation.where({ id, userId }).select("chatId").first();
+    const job = await Generation.where({ id, userId })
+      .select("chatId", "action", "sourceAssetId")
+      .include("source", (source) => source.select("headline", "headlinePosition"))
+      .first();
     if (!job) throw new Error(`Generation ${id} disappeared.`);
-    const asset = await Asset.create({ userId, chatId: job.chatId, kind: "generated", generationId: id, ...image });
-    // The chat's first finished ad is its chosen one, until the user picks another.
+    const parentId = job.action === "generate" ? null : job.sourceAssetId;
+    const asset = await Asset.create({
+      userId,
+      chatId: job.chatId,
+      kind: "generated",
+      generationId: id,
+      parentId,
+      headline: parentId ? job.source?.headline : null,
+      headlinePosition: parentId ? job.source?.headlinePosition : null,
+      ...image,
+    });
+    // A new version takes over from its parent, unless the user picked another ad meanwhile.
+    if (parentId) {
+      await Chat.where({ id: job.chatId, userId, selectedAssetId: parentId }).updateAndCount({ selectedAssetId: asset.id });
+    }
+    // The chat's first finished ad is its chosen one.
     await Chat.where({ id: job.chatId, userId })
       .where((c) => c.selectedAssetId.isNull())
       .updateAndCount({ selectedAssetId: asset.id });

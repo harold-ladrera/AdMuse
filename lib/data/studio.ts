@@ -29,7 +29,14 @@ function toImage(photo: PhotoRow, alt: string): ImageRef {
 /** The sentence for each Generation.failureCode. */
 const FAILURE_TEXT: Record<string, string> = {
   provider_refused: "The image service refused this prompt. Try different words.",
+  not_found: "We couldn't find that in the ad. Describe it another way.",
   timed_out: "It took too long, so we stopped it.",
+};
+
+const ALT_START: Record<string, string> = {
+  edit: "Ad edited with",
+  background: "Ad with a new background",
+  remove: "Ad after removing",
 };
 
 type JobRow = {
@@ -38,24 +45,47 @@ type JobRow = {
   createdAt: Date;
   startedAt: Date | null;
   status: "queued" | "running" | "succeeded" | "failed";
+  action: string;
   prompt: string;
   failureCode: string | null;
   results: Array<PhotoRow & { format: string }>;
 };
 
-function toVariation(job: JobRow, refundedIds: Set<string>): Variation {
+type Version = { number: number; from: { id: string; version: number } | null };
+
+/** Each finished ad's version number and parent, by Generation id. */
+async function findVersions(userId: string, chatId: string): Promise<Map<string, Version>> {
+  const ads = await db.orm.public.Asset.where({ userId, chatId, kind: "generated" })
+    .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
+    .select("id", "generationId", "parentId")
+    .all();
+  const refs = new Map(ads.map((ad, index) => [ad.id, { id: ad.generationId ?? "", version: index + 1 }]));
+  return new Map(
+    ads.map((ad, index) => [
+      ad.generationId ?? "",
+      { number: index + 1, from: (ad.parentId && refs.get(ad.parentId)) || null },
+    ]),
+  );
+}
+
+type Context = { refundedIds: Set<string>; versions: Map<string, Version> };
+
+function toVariation(job: JobRow, { refundedIds, versions }: Context): Variation {
   switch (job.status) {
     case "queued":
     case "running":
       return { id: job.id, status: job.status };
     case "succeeded": {
       const ad = job.results[0];
-      if (!ad) throw new Error(`Generation ${job.id} succeeded but has no image.`);
+      const version = versions.get(job.id);
+      if (!ad || !version) throw new Error(`Generation ${job.id} succeeded but has no image.`);
       return {
         id: job.id,
         status: "succeeded",
-        image: toImage(ad, `Ad for: ${shorten(job.prompt, 100)}`),
+        image: toImage(ad, `${ALT_START[job.action] ?? "Ad for"}: ${shorten(job.prompt, 100)}`),
         downloadSrc: signedDownloadUrl(ad.publicId, ad.format, `admuse-${job.id}`),
+        version: version.number,
+        from: version.from,
       };
     }
     case "failed":
@@ -80,14 +110,14 @@ async function findRefunded(userId: string, jobs: JobRow[]): Promise<Set<string>
 }
 
 /** A message's tiles: the latest attempt of each job, in the place of the first one. */
-function toVariations(jobs: JobRow[], refundedIds: Set<string>): Variation[] {
+function toVariations(jobs: JobRow[], context: Context): Variation[] {
   const retryOf = new Map(jobs.filter((job) => job.retryOfId).map((job) => [job.retryOfId, job]));
   return jobs
     .filter((job) => !job.retryOfId)
     .map((job) => {
       let latest = job;
       for (let next = retryOf.get(latest.id); next; next = retryOf.get(latest.id)) latest = next;
-      return toVariation(latest, refundedIds);
+      return toVariation(latest, context);
     });
 }
 
@@ -105,7 +135,7 @@ export async function getMessageVariations(
   const jobs = await db.orm.public.Generation.where({ messageId, userId })
     .where((job) => job.chat.some((chat) => chat.deletedAt.isNull()))
     .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
-    .select("id", "status", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
+    .select("id", "chatId", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
     .include("results", (asset) => asset.select("publicId", "width", "height", "format"))
     .all();
   if (jobs.length === 0) return null;
@@ -114,7 +144,9 @@ export async function getMessageVariations(
       ? [{ id: job.id, status: job.status, since: job.startedAt ?? job.createdAt }]
       : [],
   );
-  return { variations: toVariations(jobs, await findRefunded(userId, jobs)), liveJobs };
+  // After the jobs, so every job that was done by then has its version.
+  const [refundedIds, versions] = await Promise.all([findRefunded(userId, jobs), findVersions(userId, jobs[0].chatId)]);
+  return { variations: toVariations(jobs, { refundedIds, versions }), liveJobs };
 }
 
 /** The user's chats, newest first. */
@@ -159,7 +191,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
         .include("generations", (job) =>
           job
             .orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()])
-            .select("id", "status", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
+            .select("id", "status", "action", "prompt", "failureCode", "retryOfId", "createdAt", "startedAt")
             .include("results", (asset) => asset.select("id", "publicId", "width", "height", "format")),
         ),
     )
@@ -167,7 +199,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
   if (!chat) return null;
 
   const jobs = chat.messages.flatMap((message) => message.generations);
-  const refundedIds = await findRefunded(userId, jobs);
+  const [refundedIds, versions] = await Promise.all([findRefunded(userId, jobs), findVersions(userId, chat.id)]);
   const selected = jobs.find((job) => job.results.some((asset) => asset.id === chat.selectedAssetId));
   const photo = chat.messages.find((message) => message.photo)?.photo;
 
@@ -183,7 +215,7 @@ export async function getChat(userId: string, chatId: string): Promise<ChatDetai
       text: message.text,
       createdAt: message.createdAt.toISOString(),
       photo: message.photo ? toImage(message.photo, `Product photo for ${chat.title}`) : null,
-      variations: toVariations(message.generations, refundedIds),
+      variations: toVariations(message.generations, { refundedIds, versions }),
     })),
   };
 }

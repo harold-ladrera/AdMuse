@@ -102,9 +102,9 @@ Source ads come from `public/studio-samples` uploads or existing dev ads, never 
 ## Steps
 
 - [x] 1. `lib/cloudinary/effects.ts` (clean the text, start an effect, read the answer) and `npm run check:effects -- --yes`. (check: 1 background and 2 removals, one for an object that isn't there. Results are private, in `generations`, and the source's size. Write down the seconds, the credits, what "not there" answers and whether 420 happens. If the effects can't read a signed private URL, stop and ask) Result: 18 s for a background, 5 to 10 s for a removal, no 420. Product and label unchanged. Remove needs `multiple_true`, or "the flowers" loses only one flower. An object that isn't there gives the same picture and no error, so a Remove job compares the pixels and fails as `not_found`. 1 background and 3 removals cost 0.41 account credits.
-- [ ] 2. `lib/actions/`, the edit prompt, and `lib/jobs/run.ts` choosing the call by action. (check: `check:jobs` still passes)
-- [ ] 3. `queueEdit`, `selectAd`, `completeJob` with parent and headline, `claimJob` with action and size. (check: the new `check:jobs` cases pass)
-- [ ] 4. The actions `editAd` and `selectAd`. (check: `npm run check:auth` counts 6 actions and 1 route)
+- [x] 2. `lib/actions/`, the edit prompt, and `lib/jobs/run.ts` choosing the call by action. (check: `check:jobs` still passes)
+- [x] 3. `queueEdit`, `selectAd`, `completeJob` with parent and headline, `claimJob` with action and size. (check: the new `check:jobs` cases pass)
+- [x] 4. The actions `editAd` and `selectAd`. (check: `npm run check:auth` counts 6 actions and 1 route)
 - [ ] 5. Version number and parent in `studio.ts`, the types and the polling schema. (check: a chat with a branch reads back the right parents)
 - [ ] 6. The studio: pills, message box, preview line, saved choice. (check: browser at 1440 and 390 px, with no images made)
 - [ ] 7. End to end in the browser: one Background, one Remove, then go back to version 1 and make one real Edit from it. (check: the tree has two branches, and a reload opens on the right version)

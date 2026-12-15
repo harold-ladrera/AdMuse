@@ -13,7 +13,14 @@ const answerSchema = z.object({
   variations: z.array(
     z.discriminatedUnion("status", [
       z.object({ id: z.string(), status: z.enum(["queued", "running"]) }),
-      z.object({ id: z.string(), status: z.literal("succeeded"), image, downloadSrc: z.string() }),
+      z.object({
+        id: z.string(),
+        status: z.literal("succeeded"),
+        image,
+        downloadSrc: z.string(),
+        version: z.number(),
+        from: z.object({ id: z.string(), version: z.number() }).nullable(),
+      }),
       z.object({ id: z.string(), status: z.literal("failed"), reason: z.string(), refunded: z.boolean() }),
     ]),
   ),

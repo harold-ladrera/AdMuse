@@ -74,22 +74,48 @@ function describeError(status: number, json: unknown): string {
 
 const startedSchema = z.object({ data: z.object({ task_id: z.string().min(1) }) });
 
-type StartInput = { generationId: string; sourceCloudinaryAssetId: string; prompt: string; variation: number };
+/** One change to a finished ad, with everything else held still. */
+function buildEditPrompt(prompt: string): string {
+  return [
+    "Edit the finished product ad in the reference image [1].",
+    "Change only what is asked below. Keep everything else the same: layout, framing, lighting, background and text.",
+    "Keep the product exactly as it is: same shape, label, text, logo and colors, unless the change asks for it.",
+    "Don't add other brands, prices or claims.",
+    `The change: ${prompt}`,
+  ].join("\n");
+}
+
+/** GPT Image wants sizes in steps of 16. Our own ads already are. */
+const toStep = (pixels: number) => Math.min(4096, Math.max(64, Math.round(pixels / 16) * 16));
+
+type Size = { width: number; height: number };
+type StartInput = { generationId: string; sourceCloudinaryAssetId: string; prompt: string };
+
+/** A new ad from a product photo. */
+export function startGeneration({ variation, ...input }: StartInput & { variation: number }): Promise<string> {
+  return startTask({ ...input, prompt: buildPrompt(input.prompt, variation) }, SIZE);
+}
+
+/** A changed copy of a finished ad, at the ad's own size. */
+export function startEdit({ size, ...input }: StartInput & { size: Size }): Promise<string> {
+  const steps = { width: toStep(size.width), height: toStep(size.height) };
+  return startTask({ ...input, prompt: buildEditPrompt(input.prompt) }, steps);
+}
 
 /**
  * Starts one image. Never send the same job twice: Cloudinary would make and
  * bill it again. Throws StartRefused when nothing was started, and any other
  * error when we can't know.
  */
-export async function startGeneration(input: StartInput): Promise<string> {
+async function startTask(input: StartInput, size: Size): Promise<string> {
   const { status, json } = await callApi("image_to_image", {
     method: "POST",
     timeoutMs: 30_000,
     body: {
-      prompt: buildPrompt(input.prompt, input.variation),
+      prompt: input.prompt,
       model: { id: MODEL },
       reference_images: [{ source_type: "managed_asset", asset_id: input.sourceCloudinaryAssetId }],
-      image_size: SIZE,
+      image_size: size,
       format: "png",
       async: true,
       target: {

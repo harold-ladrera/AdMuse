@@ -4,8 +4,10 @@
  * server stops, lib/jobs/recover.ts finishes the job.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { checkGeneration, collectResult, startGeneration, StartRefused, type RefusedWhy } from "@/lib/cloudinary/generations";
-import { claimJob, completeJob, failJob, saveTaskId, type FailureCode } from "@/lib/data/generations";
+import { startJob } from "@/lib/actions/start";
+import { isSameImage } from "@/lib/cloudinary/effects";
+import { checkGeneration, collectResult, StartRefused, type RefusedWhy } from "@/lib/cloudinary/generations";
+import { claimJob, completeJob, failJob, findRemoveSource, saveTaskId, type FailureCode } from "@/lib/data/generations";
 
 /** After this a job is given up. An image that comes later stays unseen. */
 export const DEADLINE_MS = 90_000;
@@ -37,15 +39,17 @@ async function runJob(userId: string, id: string): Promise<void> {
 
   let taskId: string | null = null;
   try {
-    taskId = await startGeneration({ generationId: id, ...job });
+    taskId = await startJob(id, job);
+    // An effect answers when its image is stored. If this look fails, the loop looks again.
+    if (!taskId && (await finishWithImage(userId, id))) return;
   } catch (error) {
     if (error instanceof StartRefused) {
       console.error(`Cloudinary refused generation ${id}.`, error.message);
       await failJob(userId, id, "running", FAILURE_CODES[error.why]);
       return;
     }
-    // It may have started. Never send it again, only look for its image.
-    console.error(`Unknown start for generation ${id}.`, error);
+    // It may have started or even be done. Never send it again, only look for its image.
+    console.error(`Generation ${id} gave no clear answer.`, error);
   }
   if (taskId) await saveTaskId(userId, id, taskId);
 
@@ -71,10 +75,21 @@ async function runJob(userId: string, id: string): Promise<void> {
   if (!(await finishWithImage(userId, id))) await failJob(userId, id, "running", "timed_out");
 }
 
-/** Saves the job's image if Cloudinary has it. */
+/** True when Remove gave the ad back as it was. When we can't compare, the image counts as changed. */
+async function removedNothing(userId: string, id: string, resultPublicId: string): Promise<boolean> {
+  const sourcePublicId = await findRemoveSource(userId, id);
+  if (!sourcePublicId) return false;
+  return isSameImage(sourcePublicId, resultPublicId).catch((error: unknown) => {
+    console.warn(`Couldn't compare generation ${id} with its source.`, error);
+    return false;
+  });
+}
+
+/** Ends the job if Cloudinary has its image: saved as a version, or failed when Remove found nothing. */
 export async function finishWithImage(userId: string, id: string): Promise<boolean> {
   const image = await collectResult(id);
   if (!image) return false;
-  await completeJob(userId, id, image);
+  if (await removedNothing(userId, id, image.publicId)) await failJob(userId, id, "running", "not_found");
+  else await completeJob(userId, id, image);
   return true;
 }

@@ -5,10 +5,12 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
+import { EDIT_ACTIONS, EDITS, type EditAction } from "@/lib/actions/edits";
+import { isUsablePrompt } from "@/lib/actions/start";
 import { requireUserId } from "@/lib/auth";
 import { signUpload, type SignedUpload } from "@/lib/cloudinary/uploads";
 import { startChatWithPhoto } from "@/lib/data/chats";
-import { retryFailedJob, sendPromptToChat } from "@/lib/data/generations";
+import { chooseAd, queueEdit, retryFailedJob, sendPromptToChat } from "@/lib/data/generations";
 import { runJobs } from "@/lib/jobs/run";
 
 /**
@@ -76,6 +78,53 @@ export async function sendPrompt(input: { chatId: string; requestId: string; pro
   after(() => runJobs(userId, result.jobIds));
   refresh();
   return { ok: true };
+}
+
+const editSchema = z.object({
+  chatId: z.uuid(),
+  requestId: z.uuid(),
+  adId: z.uuid(),
+  action: z.enum(EDIT_ACTIONS),
+  prompt: promptSchema,
+});
+
+/** Edit, Background or Remove: makes one new version of a finished ad. The same requestId again changes nothing. */
+export async function editAd(input: {
+  chatId: string;
+  requestId: string;
+  adId: string;
+  action: EditAction;
+  prompt: string;
+}): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = editSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Describe the change in a few words." };
+  const { action, prompt } = parsed.data;
+  if (prompt.length > EDITS[action].promptMax) {
+    return { ok: false, error: `Use up to ${EDITS[action].promptMax} characters.` };
+  }
+  if (!isUsablePrompt(action, prompt)) return { ok: false, error: "Describe it with words." };
+
+  const result = await queueEdit(userId, parsed.data);
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.reason === "busy" ? "Wait for your ads to finish first." : "This ad doesn't exist.",
+    };
+  }
+  after(() => runJobs(userId, result.jobIds));
+  refresh();
+  return { ok: true };
+}
+
+const selectSchema = z.object({ chatId: z.uuid(), adId: z.uuid() });
+
+/** Saves which ad the chat opens on. */
+export async function selectAd(input: { chatId: string; adId: string }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = selectSchema.safeParse(input);
+  const chosen = parsed.success && (await chooseAd(userId, parsed.data.chatId, parsed.data.adId));
+  return chosen ? { ok: true } : { ok: false, error: "This ad doesn't exist." };
 }
 
 const retrySchema = z.object({ generationId: z.uuid() });

@@ -39,7 +39,9 @@ const errorSchema = z.object({ message: z.string(), http_code: z.number() });
 function readError(error: unknown): unknown {
   const parsed = errorSchema.safeParse(error);
   if (!parsed.success) return error;
-  const { message, http_code: code } = parsed.data;
+  const { http_code: code } = parsed.data;
+  // Cloudinary repeats our signed URL, which opens a private image. Keep it out of the logs.
+  const message = parsed.data.message.replace(/https?:\/\/\S+/g, "(url)");
   // 420 can mean "still working on it", and 499 is the SDK's own timeout.
   const unknown = code < 400 || code >= 500 || code === 499 || (code === 420 && !/rate/i.test(message));
   if (unknown) return new Error(`Cloudinary couldn't confirm an effect: ${code} ${message}`);
