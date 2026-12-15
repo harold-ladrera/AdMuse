@@ -16,7 +16,7 @@ type ComposerProps = {
 };
 
 /**
- * The message box: attach, text, send. In sample mode attach and send are
+ * The message box: attach, text, send. Until sending is built, attach and send are
  * disabled; typing works so the empty state's ideas and counter can be tried.
  */
 export function Composer({ label, placeholder, value, onChange, showCount }: ComposerProps) {
@@ -41,7 +41,7 @@ export function Composer({ label, placeholder, value, onChange, showCount }: Com
   );
 }
 
-/** The line under the toolbar while the studio runs on sample data. */
-export function SampleModeNote() {
-  return <p className="text-caption text-ink-muted">Sample data. Sending and generating arrive with the database.</p>;
+/** The line under the toolbar while the studio is read only. */
+export function ReadOnlyNote() {
+  return <p className="text-caption text-ink-muted">Sending and generating aren&apos;t built yet.</p>;
 }

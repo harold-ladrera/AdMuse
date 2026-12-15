@@ -1,7 +1,7 @@
 /**
  * The shapes the studio reads. Components import only these types, never a
- * data source, so the sample data can be swapped for the database by
- * changing lib/data/studio.ts alone. Times are ISO 8601 strings in UTC.
+ * data source, so where the data comes from can change in
+ * lib/data/studio.ts alone. Times are ISO 8601 strings in UTC.
  */
 
 export type ImageRef = {

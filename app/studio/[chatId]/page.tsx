@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { z } from "zod";
 import { ChatWorkspace } from "@/components/studio/chat-workspace";
 import { WorkspaceSkeleton } from "@/components/studio/workspace-skeleton";
 import { requireUserId } from "@/lib/auth";
 import { getChat } from "@/lib/data/studio";
 import { formatTime } from "@/lib/format";
 
-// Chat ids are lowercase letters, digits and dashes. zod replaces this with the database plan.
-const CHAT_ID = /^[a-z0-9-]{1,64}$/;
+const chatIdSchema = z.uuid();
 
 export default function ChatPage({ params }: PageProps<"/studio/[chatId]">) {
   return (
@@ -20,10 +20,11 @@ export default function ChatPage({ params }: PageProps<"/studio/[chatId]">) {
 async function ChatLoader({ params }: Pick<PageProps<"/studio/[chatId]">, "params">) {
   const userId = await requireUserId();
   const { chatId } = await params;
-  if (!CHAT_ID.test(chatId)) notFound();
+  const parsedId = chatIdSchema.safeParse(chatId);
+  if (!parsedId.success) notFound();
 
-  // Missing and someone else's look the same.
-  const chat = await getChat(userId, chatId);
+  // Missing, deleted and someone else's look the same.
+  const chat = await getChat(userId, parsedId.data);
   if (!chat) notFound();
 
   const messages = chat.messages.map((message) => ({ ...message, timeLabel: formatTime(message.createdAt) }));

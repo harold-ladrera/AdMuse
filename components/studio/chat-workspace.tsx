@@ -6,7 +6,7 @@ import { cx } from "@/components/ui/cx";
 import { Tag } from "@/components/ui/tag";
 import type { ChatDetail, Message as MessageData, Variation } from "@/lib/data/studio-types";
 import { ChatToolbar } from "./chat-toolbar";
-import { Composer, SampleModeNote } from "./composer";
+import { Composer, ReadOnlyNote } from "./composer";
 import { Message } from "./message";
 import { PhoneBar, type PhoneView } from "./phone-bar";
 import { PreviewPanel, type PreviewState, type Ratio } from "./preview-panel";
@@ -93,7 +93,7 @@ export function ChatWorkspace({ chat }: { chat: WorkspaceChat }) {
                   setView("preview");
                 }}
               />
-              <SampleModeNote />
+              <ReadOnlyNote />
             </div>
           </div>
         </StudioPanel>

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceGroup } from "@/components/ui/choice-group";
 import { Tag } from "@/components/ui/tag";
 import { ChatToolbar } from "./chat-toolbar";
-import { Composer, SampleModeNote } from "./composer";
+import { Composer, ReadOnlyNote } from "./composer";
 import { PhoneBar } from "./phone-bar";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
@@ -70,7 +70,7 @@ export function EmptyStudio() {
             <div className="sticky bottom-0 mt-auto -mx-2 flex flex-col gap-4 bg-surface px-2 pb-2 md:static md:pb-0">
               <Composer label="Describe your ad" placeholder="Describe your ad…" value={prompt} onChange={setPrompt} showCount />
               <ChatToolbar />
-              <SampleModeNote />
+              <ReadOnlyNote />
             </div>
           </div>
         </StudioPanel>
