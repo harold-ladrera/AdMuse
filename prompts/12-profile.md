@@ -1,6 +1,6 @@
 # 12 · Profile, delete chat and delete account
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -126,14 +126,14 @@ Page at 1440 px: `max-w-362` and the existing `TopNav` with no active tab. Below
 
 ## Steps
 
-- [ ] 1. `lib/data/profile.ts` and `lib/clerk-api.ts`: the Clerk user, the next payment and the teams where someone is the only admin, all checked with zod. (check: printed for the 4 development users, they match Clerk)
-- [ ] 2. `/profile`, with loading and fallback states. (check: screenshots at 1440 and 390 px against the design, as Free, Pro, team admin and team member)
-- [ ] 3. Links to Clerk's account, security and subscription screens, and "Profile" in the account menu. (check: each opens the right screen. If `__experimental_startPath` doesn't work, open the profile's first page)
-- [ ] 4. Delete chat: data function, action, ⋯ menu and dialog. (check: new `check:deletes` cases, and the open chat moves to `/studio`)
-- [ ] 5. `lib/cloudinary/erase.ts` and `npm run clean:chats`. (check: a file's URL stops working after the erase, a 34 day old chat stays and a 36 day old one goes)
-- [ ] 6. `lib/account/delete.ts`, its action, the refusals in `ensureUser()` and `createUpload()`, and the resume state. (check: `check:deletes` stops after every step and tries again)
-- [ ] 7. The account dialog and sign out. (check: in the browser with a new `+clerk_test` user)
-- [ ] 8. `check:plans` fails while Clerk's own delete is on. Docs, verification and close out.
+- [x] 1. `lib/data/profile.ts` and `lib/clerk-api.ts`: the Clerk user, the next payment and the teams where someone is the only admin, all checked with zod. (check: printed for the 4 development users, they match Clerk)
+- [x] 2. `/profile`, with loading and fallback states. (check: screenshots at 1440 and 390 px against the design, as Free, Pro, team admin and team member)
+- [x] 3. Links to Clerk's account, security and subscription screens, and "Profile" in the account menu. (check: each opens the right screen. If `__experimental_startPath` doesn't work, open the profile's first page)
+- [x] 4. Delete chat: data function, action, ⋯ menu and dialog. (check: new `check:deletes` cases, and the open chat moves to `/studio`)
+- [x] 5. `lib/cloudinary/erase.ts` and `npm run clean:chats`. (check: a file's URL stops working after the erase, a 34 day old chat stays and a 36 day old one goes)
+- [x] 6. `lib/account/delete.ts`, its action, the refusals in `ensureUser()` and `createUpload()`, and the resume state. (check: `check:deletes` stops after every step and tries again)
+- [x] 7. The account dialog and sign out. (check: in the browser with a new `+clerk_test` user)
+- [x] 8. `check:plans` fails while Clerk's own delete is on. Docs, verification and close out.
 
 ## Files
 
@@ -175,4 +175,33 @@ Page at 1440 px: `max-w-362` and the existing `TopNav` with no active tab. Below
 
 ## Result
 
+Shipped. `/profile` shows the person, the plan and usage of what is open and when it resets, and opens Clerk's account, security and subscription screens. Chats are deleted from the list's ⋯ menu, and accounts from the profile.
+
+Checked in Chrome with three Clerk test users, since removed:
+
+- A Pro account, paid with the test card, was deleted with 4 Personal chats (3 already deleted) and 1 team chat. Its 8 ads, photos, rows and Clerk user are gone. The team's chat, photo and 2 ads still load, with "Former member" as the sender. The same email could sign up again.
+- The only admin was refused by name, and deleted the account after making someone else an admin.
+- Losing the connection showed an error, and trying again finished in 5.7 s.
+- Ending the plan turned Pro into Free in Clerk, and doing it twice changed nothing.
+- An open chat that is deleted moves to `/studio`, its old link says it doesn't exist, and the phone drawer works too.
+
+`check:deletes` passes: a delete stopped at 7 places still finishes, and of 20 sends racing with a delete, 8 were refused and 12 had their jobs found and ended. Every older check passes.
+
+Different from the plan:
+
+- **Clerk's own "Delete account" was already off** for the instance. The flag on each user said otherwise and is misleading. `check:plans` reads the instance's public setting instead.
+- After a successful delete the page first stayed where it was. Clerk's sign out waits for a navigation, which waited for our React transition. It now runs outside one, with a 3 s limit.
+- Refused ads and photos name the profile in text, without a link.
+- "Open your teams" in the only-admin message, instead of "Manage team", because the team may not be the open one.
+- Buttons keep the design system's uppercase mono, where the design uses sentence case. "Remaining" has a gauge icon, because ∞ would be wrong.
+- No new tokens.
+
+Not seen in a browser: "Ends on" for a cancelled plan, the password dots, the Google chip, a paid team, and the fallbacks when Clerk is down.
+
+Spent: 0 generations.
+
+One prompt that would have produced this in one pass: "Delete an account in the request, in the order teams, block, plan, files, rows, Clerk, with each step safe to repeat, keep team photos that share the person's upload folder, and sign out outside a React transition."
+
 ## What we learned
+
+You can't put Cloudinary, Postgres and Clerk in one transaction, so order does the work a transaction would. Delete the files before the rows that list them, and the sign in last, because it is what lets the person come back and press the button again. A folder name isn't ownership either: a person's folder also held photos that belong to a team.
