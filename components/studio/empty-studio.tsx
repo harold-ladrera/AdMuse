@@ -169,7 +169,7 @@ export function EmptyStudio({ workspaceId, inTeam, usage, maxVariations, upgrade
           </div>
         </StudioPanel>
 
-        <StudioPanel aria-label="Preview" className="overflow-y-auto max-md:hidden">
+        <StudioPanel aria-label="Preview" className="max-md:hidden">
           <PreviewPanel
             variations={[]}
             selectedId={null}

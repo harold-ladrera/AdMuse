@@ -353,7 +353,7 @@ export function ChatWorkspace({ chat, inTeam, usage, maxVariations, hd, upgrade 
 
         <StudioPanel
           aria-label="Preview"
-          className={cx("overflow-y-auto", view === "chat" && "max-md:hidden")}
+          className={cx(view === "chat" && "max-md:hidden")}
         >
           <PreviewPanel
             variations={ads}

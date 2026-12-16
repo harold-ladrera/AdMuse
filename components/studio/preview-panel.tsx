@@ -91,128 +91,131 @@ export function PreviewPanel({
   const view = !selected ? null : ratio === "16:9" ? wideView : ratio === "original" ? selected.original : (selected.crops?.[ratio] ?? null);
 
   return (
-    <div className="flex flex-col gap-6 pt-6">
-      <div className="flex gap-3">
-        <div className="min-w-0 flex-1">
-          {selected && view ? (
-            <MediaFrame
-              src={view.src}
-              alt={selected.headline ? `${selected.image.alt}. Headline: ${selected.headline.text}` : selected.image.alt}
-              sizes={IMAGE_SIZES}
-              priority
-              aspectRatio={view.width / view.height}
-              className="w-full"
-            />
-          ) : selected ? (
-            <WideFrame wide={wide} onExtend={onExtend} extending={extending} canExtend={canEdit} onRetry={onRetryWide} retrying={retrying} />
+    // Only this scrolls, so the panel's corner brackets stay put. It reaches the panel's sides so glows and focus rings aren't cut.
+    <div className="relative -mx-4 mt-4 min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:-mx-6 sm:px-6">
+      <div className="flex flex-col gap-6">
+        <div className="flex gap-3">
+          <div className="min-w-0 flex-1">
+            {selected && view ? (
+              <MediaFrame
+                src={view.src}
+                alt={selected.headline ? `${selected.image.alt}. Headline: ${selected.headline.text}` : selected.image.alt}
+                sizes={IMAGE_SIZES}
+                priority
+                aspectRatio={view.width / view.height}
+                className="w-full"
+              />
+            ) : selected ? (
+              <WideFrame wide={wide} onExtend={onExtend} extending={extending} canExtend={canEdit} onRetry={onRetryWide} retrying={retrying} />
+            ) : (
+              <PreviewPlaceholder state={state} onRetry={onRetry} retrying={retrying} />
+            )}
+          </div>
+          <Barcode orientation="vertical" className="hidden h-50 w-3 shrink-0 sm:block" />
+        </div>
+
+        {selected && (
+          <div className="-mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-caption text-ink-muted">
+            <p>
+              Version {selected.version}
+              {ratio !== "original" && ` · ${ratio}`}
+              {selected.from && (
+                <>
+                  {" · from "}
+                  <button
+                    type="button"
+                    onClick={() => selected.from && onSelect(selected.from.id)}
+                    className={cx("cursor-pointer rounded-sm text-ink underline underline-offset-2", focusRing)}
+                  >
+                    version {selected.from.version}
+                  </button>
+                </>
+              )}
+            </p>
+            <p role="status" className="flex items-center gap-2">
+              {changing && (
+                <>
+                  <LoaderCircle aria-hidden className="size-4 animate-spin text-teal-strong motion-reduce:animate-none" />
+                  Making the new version
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
+        {selected && onSaveHeadline && tool === "headline" && (
+          <HeadlineForm key={selected.id} saved={selected.headline} onSave={onSaveHeadline} saving={savingHeadline} />
+        )}
+        {selected && tool === "resize" && (
+          <ChoiceGroup
+            name="ratio"
+            label="Size"
+            // Choosing 16:9 spends nothing. The button in its frame does, the first time.
+            options={[...RATIOS, { value: "16:9", label: "16:9", note: wideView ? undefined : "1 generation" }]}
+            value={ratio}
+            onChange={(value) => onRatioChange(value as Ratio)}
+          />
+        )}
+        {error && (
+          <p role="alert" className="text-caption text-danger">
+            {error}
+          </p>
+        )}
+
+        {done.length > 0 && (
+          <VariationStrip
+            name="preview-variation"
+            label="Choose a version to preview"
+            variations={done}
+            selectedId={selected?.id ?? null}
+            onSelect={onSelect}
+            sizes="(min-width: 1280px) 130px, 30vw"
+          />
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="secondary" icon={Pencil} disabled={!selected || !canEdit} onClick={onEdit}>
+            Edit
+          </Button>
+          <Button
+            variant="secondary"
+            icon={Type}
+            disabled={!selected}
+            aria-expanded={selected ? tool === "headline" : undefined}
+            onClick={() => onToggleTool?.("headline")}
+          >
+            Headline
+          </Button>
+          <Button
+            variant="secondary"
+            icon={Crop}
+            disabled={!selected}
+            aria-expanded={selected ? tool === "resize" : undefined}
+            onClick={() => onToggleTool?.("resize")}
+          >
+            Resize
+          </Button>
+          {view ? (
+            <a
+              // Cloudinary sends it as a file, so the page stays open.
+              href={view.downloadSrc}
+              className={buttonClasses({ variant: "action" })}
+            >
+              <Download aria-hidden strokeWidth={1.75} />
+              Download
+            </a>
           ) : (
-            <PreviewPlaceholder state={state} onRetry={onRetry} retrying={retrying} />
+            <Button variant="action" icon={Download} disabled>
+              Download
+            </Button>
           )}
         </div>
-        <Barcode orientation="vertical" className="hidden h-50 w-3 shrink-0 sm:block" />
-      </div>
-
-      {selected && (
-        <div className="-mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-caption text-ink-muted">
-          <p>
-            Version {selected.version}
-            {ratio !== "original" && ` · ${ratio}`}
-            {selected.from && (
-              <>
-                {" · from "}
-                <button
-                  type="button"
-                  onClick={() => selected.from && onSelect(selected.from.id)}
-                  className={cx("cursor-pointer rounded-sm text-ink underline underline-offset-2", focusRing)}
-                >
-                  version {selected.from.version}
-                </button>
-              </>
-            )}
+        {view && !hd && (
+          <p className="-mt-3 text-right text-caption text-ink-muted">
+            Up to {FREE_MAX_SIDE} px. Full size on {PLANS.pro.name} and {PLANS.team.name}.
           </p>
-          <p role="status" className="flex items-center gap-2">
-            {changing && (
-              <>
-                <LoaderCircle aria-hidden className="size-4 animate-spin text-teal-strong motion-reduce:animate-none" />
-                Making the new version
-              </>
-            )}
-          </p>
-        </div>
-      )}
-
-      {selected && onSaveHeadline && tool === "headline" && (
-        <HeadlineForm key={selected.id} saved={selected.headline} onSave={onSaveHeadline} saving={savingHeadline} />
-      )}
-      {selected && tool === "resize" && (
-        <ChoiceGroup
-          name="ratio"
-          label="Size"
-          // Choosing 16:9 spends nothing. The button in its frame does, the first time.
-          options={[...RATIOS, { value: "16:9", label: "16:9", note: wideView ? undefined : "1 generation" }]}
-          value={ratio}
-          onChange={(value) => onRatioChange(value as Ratio)}
-        />
-      )}
-      {error && (
-        <p role="alert" className="text-caption text-danger">
-          {error}
-        </p>
-      )}
-
-      {done.length > 0 && (
-        <VariationStrip
-          name="preview-variation"
-          label="Choose a version to preview"
-          variations={done}
-          selectedId={selected?.id ?? null}
-          onSelect={onSelect}
-          sizes="(min-width: 1280px) 130px, 30vw"
-        />
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" icon={Pencil} disabled={!selected || !canEdit} onClick={onEdit}>
-          Edit
-        </Button>
-        <Button
-          variant="secondary"
-          icon={Type}
-          disabled={!selected}
-          aria-expanded={selected ? tool === "headline" : undefined}
-          onClick={() => onToggleTool?.("headline")}
-        >
-          Headline
-        </Button>
-        <Button
-          variant="secondary"
-          icon={Crop}
-          disabled={!selected}
-          aria-expanded={selected ? tool === "resize" : undefined}
-          onClick={() => onToggleTool?.("resize")}
-        >
-          Resize
-        </Button>
-        {view ? (
-          <a
-            // Cloudinary sends it as a file, so the page stays open.
-            href={view.downloadSrc}
-            className={buttonClasses({ variant: "action" })}
-          >
-            <Download aria-hidden strokeWidth={1.75} />
-            Download
-          </a>
-        ) : (
-          <Button variant="action" icon={Download} disabled>
-            Download
-          </Button>
         )}
       </div>
-      {view && !hd && (
-        <p className="-mt-3 text-right text-caption text-ink-muted">
-          Up to {FREE_MAX_SIDE} px. Full size on {PLANS.pro.name} and {PLANS.team.name}.
-        </p>
-      )}
     </div>
   );
 }
